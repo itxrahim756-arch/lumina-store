@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { createOrdersRouter } from './routes/orders.js';
 import { createProductsRouter } from './routes/products.js';
 import { ApiError } from './validation.js';
 
@@ -17,6 +18,7 @@ export function createApp(db, { serveStatic = true } = {}) {
     res.json({ status: 'ok' });
   });
   app.use('/api/products', createProductsRouter(db));
+  app.use('/api/orders', createOrdersRouter(db));
 
   if (serveStatic && fs.existsSync(path.join(distDir, 'index.html'))) {
     app.use(express.static(distDir));
