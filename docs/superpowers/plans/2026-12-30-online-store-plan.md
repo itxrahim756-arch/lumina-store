@@ -39,10 +39,10 @@
 - `createApp(db, { serveStatic = true } = {}) → express.Express`
 - `GET /api/health → { status: 'ok' }`
 
-- [ ] Write failing health test using Supertest with an in-memory database; it expects 200 and `{ status: 'ok' }`.
-- [ ] Add `package.json` scripts (`dev`, `dev:server`, `dev:client`, `build`, `start`, `test`), install dependencies, create Vite/Tailwind config and DB/schema/seed modules.
-- [ ] Run `npm test`; health test passes.
-- [ ] Add minimal React entry point and verify `npm run build`; then commit.
+- [x] Write failing health test using Supertest with an in-memory database; it expects 200 and `{ status: 'ok' }`.
+- [x] Add `package.json` scripts (`dev`, `dev:server`, `dev:client`, `build`, `start`, `test`), install dependencies, create Vite/Tailwind config and DB/schema/seed modules.
+- [x] Run `npm test`; health test passes.
+- [x] Add minimal React entry point and verify `npm run build`; then commit.
 
 ### Task 2: Products API
 
@@ -53,8 +53,8 @@
 - CRUD at `/api/products`; 201 on create, 204 on delete, `{ products }` / `{ product }` elsewhere.
 - `validateProduct(body) → { ok, value?, error? }` requiring name 2–100, description 10–2000, category 2–50, finite non-negative prices, integer quantity 0–1,000,000, and optional http(s)/data:image/`/images/` image URL within 2.5M chars.
 
-- [ ] Write failing tests: seeded list, get by id/404, create valid, reject missing/invalid fields, update, delete, and out-of-range values.
-- [ ] Implement validation and routes; run `npm test`; commit.
+- [x] Write failing tests: seeded list, get by id/404, create valid, reject missing/invalid fields, update, delete, and out-of-range values.
+- [x] Implement validation and routes; run `npm test`; commit.
 
 ### Task 3: Orders and tracking API
 
@@ -66,8 +66,8 @@
 - `updateOrderStatus(db, id, status) → order`.
 - Order shape: `{ id, code, trackingNumber, customer, address, paymentMethod, paymentStatus, subtotal, shipping, total, status, items, events, createdAt, updatedAt }`.
 
-- [ ] Write failing tests for: order creation decrements stock, server-computed totals and free-shipping threshold, line snapshot, initial event, `paid` vs `pending` payment status, insufficient stock and missing product rollback, duplicate items merge, validation errors, email filtering, 404, valid/advancing statuses with events, invalid/skipped transitions.
-- [ ] Implement service and routes; run `npm test`; commit.
+- [x] Write failing tests for: order creation decrements stock, server-computed totals and free-shipping threshold, line snapshot, initial event, `paid` vs `pending` payment status, insufficient stock and missing product rollback, duplicate items merge, validation errors, email filtering, 404, valid/advancing statuses with events, invalid/skipped transitions.
+- [x] Implement service and routes; run `npm test`; commit.
 
 ### Task 4: Dashboard API
 
@@ -79,8 +79,8 @@
 - `salesByDay`: last 7 UTC days, zero-filled, each `{ date, label, revenue, profit, orders }`.
 - Low stock means quantity ≤ 5. Cancelled orders excluded from performance metrics.
 
-- [ ] Write failing tests with mixed statuses and dates: cancelled excluded, chart zero-filled, low-stock list correct, top products aggregated.
-- [ ] Implement route; run `npm test`; commit.
+- [x] Write failing tests with mixed statuses and dates: cancelled excluded, chart zero-filled, low-stock list correct, top products aggregated.
+- [x] Implement route; run `npm test`; commit.
 
 ### Task 5: Frontend foundation
 
@@ -92,8 +92,8 @@
 - `api.get/post/put/patch/del` throwing `Error` with server message.
 - Contexts: `useAuth()` → `{ user, signIn({name,email}), signOut, requireAuth(action), loginOpen, closeLogin }`; `useCart()` → `{ items, addItem(product, qty), setQuantity, removeItem, clearCart, count, subtotal, open, setOpen }`; `useToast()` → `{ toast(message, tone) }`.
 
-- [ ] Write failing unit tests for reducer/format helpers; run `npm test` to see them fail.
-- [ ] Implement helpers, contexts, header/footer/cart drawer/login modal/styled shell; tests pass; commit.
+- [x] Write failing unit tests for reducer/format helpers; run `npm test` to see them fail.
+- [x] Implement helpers, contexts, header/footer/cart drawer/login modal/styled shell; tests pass; commit.
 
 ### Task 6: Storefront (home + product detail)
 
@@ -101,8 +101,8 @@
 
 **Interfaces:** routes `/` and `/product/:id`.
 
-- [ ] Implement hero, category/search/sort controls, product grid with add-to-cart (login-gated), product detail with stock state, quantity, buy-now, related products, loading/error/empty states.
-- [ ] Verify `npm run build`; commit.
+- [x] Implement hero, category/search/sort controls, product grid with add-to-cart (login-gated), product detail with stock state, quantity, buy-now, related products, loading/error/empty states.
+- [x] Verify `npm run build`; commit.
 
 ### Task 7: Checkout, orders list, and tracking pages
 
@@ -110,9 +110,9 @@
 
 **Interfaces:** routes `/checkout`, `/orders`, `/orders/:id`; `POST /api/orders`; `GET /api/orders?email=`; `GET /api/orders/:id`.
 
-- [ ] Implement login-gated checkout form with address + payment selection, client validation, server error display, order summary, empty-cart state, success redirect.
-- [ ] Implement My Orders list and tracking page with horizontal/vertical status timeline, cancelled state, event timestamps, item/address/payment summaries, not-found state.
-- [ ] Verify `npm run build`; commit.
+- [x] Implement login-gated checkout form with address + payment selection, client validation, server error display, order summary, empty-cart state, success redirect.
+- [x] Implement My Orders list and tracking page with horizontal/vertical status timeline, cancelled state, event timestamps, item/address/payment summaries, not-found state.
+- [x] Verify `npm run build`; commit.
 
 ### Task 8: Admin dashboard
 
@@ -120,19 +120,19 @@
 
 **Interfaces:** route `/dashboard`; consumes products, orders, dashboard APIs.
 
-- [ ] Implement login-gated dashboard shell and tabs, stat cards, 7-day chart, low-stock and top-product lists, recent orders.
-- [ ] Implement product table with add/edit modal (image URL/upload preview, cost/sale/stock/description validation), delete confirmation.
-- [ ] Implement orders table with status filter, order detail modal, advance-status and cancel actions, refresh after mutation.
-- [ ] Verify `npm run build`; commit.
+- [x] Implement login-gated dashboard shell and tabs, stat cards, 7-day chart, low-stock and top-product lists, recent orders.
+- [x] Implement product table with add/edit modal (image URL/upload preview, cost/sale/stock/description validation), delete confirmation.
+- [x] Implement orders table with status filter, order detail modal, advance-status and cancel actions, refresh after mutation.
+- [x] Verify `npm run build`; commit.
 
 ### Task 9: End-to-end verification, docs, AGENTS.md
 
 **Files:** `AGENTS.md`, `README.md`, optional `tests/e2e` / browser smoke artifacts.
 
-- [ ] Run full `npm test` and `npm run build`.
-- [ ] Start `npm run dev`; verify both servers, health, seeded storefront, login, add-to-cart, checkout, tracking, dashboard product CRUD and status progression in a real browser or HTTP + Playwright smoke. Capture screenshots for visual review.
-- [ ] Check production `npm start` serves SPA routes and API.
-- [ ] Update `AGENTS.md` with verified commands, entry points, DB location, and quirks; write README with setup and demo flow; commit final state.
+- [x] Run full `npm test` and `npm run build`.
+- [x] Start `npm run dev`; verify both servers, health, seeded storefront, login, add-to-cart, checkout, tracking, dashboard product CRUD and status progression in a real browser or HTTP + Playwright smoke. Capture screenshots for visual review.
+- [x] Check production `npm start` serves SPA routes and API.
+- [x] Update `AGENTS.md` with verified commands, entry points, DB location, and quirks; write README with setup and demo flow; commit final state.
 
 ## Self-review
 
