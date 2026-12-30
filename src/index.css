@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-cream-50: #fbf8f2;
+  --color-cream-100: #f5efe5;
+  --color-cream-200: #e9e0d1;
+  --color-forest-50: #eef5f1;
+  --color-forest-100: #d9e8e0;
+  --color-forest-200: #b6d1c3;
+  --color-forest-300: #8db5a1;
+  --color-forest-400: #5f947c;
+  --color-forest-500: #3d7a61;
+  --color-forest-600: #2c634d;
+  --color-forest-700: #24503f;
+  --color-forest-800: #1f4034;
+  --color-forest-900: #19342b;
+  --color-forest-950: #0d1d17;
+  --color-clay-100: #fbe8de;
+  --color-clay-200: #f6ceb9;
+  --color-clay-300: #f0ab8a;
+  --color-clay-400: #e8875d;
+  --color-clay-500: #dc6a3b;
+  --color-clay-600: #c55227;
+  --color-sun-100: #fdf3d7;
+  --color-sun-200: #fae3a6;
+  --color-sun-300: #f6cf6c;
+  --color-sun-400: #efb73f;
+  --font-display: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --shadow-soft: 0 18px 50px -24px rgb(25 52 43 / 0.28);
+  --shadow-card: 0 10px 32px -18px rgb(25 52 43 / 0.22);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    background: var(--color-cream-50);
+    color: var(--color-forest-950);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: var(--color-sun-300);
+    color: var(--color-forest-950);
+  }
+}
