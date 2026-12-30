@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { createProductsRouter } from './routes/products.js';
+import { ApiError } from './validation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '..', 'dist');
@@ -14,6 +16,7 @@ export function createApp(db, { serveStatic = true } = {}) {
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
   });
+  app.use('/api/products', createProductsRouter(db));
 
   if (serveStatic && fs.existsSync(path.join(distDir, 'index.html'))) {
     app.use(express.static(distDir));
@@ -32,6 +35,9 @@ export function createApp(db, { serveStatic = true } = {}) {
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
+    if (err instanceof ApiError) {
+      return res.status(err.status).json({ error: err.message });
+    }
     if (err.type === 'entity.too.large') {
       return res.status(413).json({ error: 'Request is too large. Try a smaller image.' });
     }
