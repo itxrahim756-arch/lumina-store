@@ -7,24 +7,41 @@ import { createDashboardRouter } from './routes/dashboard.js';
 import { createOrdersRouter } from './routes/orders.js';
 import { createProductsRouter } from './routes/products.js';
 import { createSettingsRouter } from './routes/settings.js';
+import { createAuthMiddleware } from './supabase.js';
 import { ApiError } from './validation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '..', 'dist');
 
-export function createApp(db, { serveStatic = true } = {}) {
+export function createApp(db, { serveStatic = true, supabase = null, pgPool = null } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '6mb' }));
 
-  app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok' });
+  const requireAuth = createAuthMiddleware(supabase);
+  const requireAdmin = createAuthMiddleware(supabase, { requireAdmin: true });
+
+  app.get('/api/health', async (req, res) => {
+    let postgres = 'not_configured';
+    if (pgPool) {
+      try {
+        await pgPool.query('SELECT 1');
+        postgres = 'connected';
+      } catch {
+        postgres = 'error';
+      }
+    }
+    res.json({
+      status: 'ok',
+      auth: supabase ? 'supabase' : 'demo',
+      database: pgPool ? postgres : 'sqlite',
+    });
   });
-  app.use('/api/products', createProductsRouter(db));
-  app.use('/api/orders', createOrdersRouter(db));
-  app.use('/api/dashboard', createDashboardRouter(db));
-  app.use('/api/customers', createCustomersRouter(db));
-  app.use('/api/settings', createSettingsRouter(db));
+  app.use('/api/products', createProductsRouter(db, { requireAdmin }));
+  app.use('/api/orders', createOrdersRouter(db, { requireAuth, requireAdmin }));
+  app.use('/api/dashboard', requireAdmin, createDashboardRouter(db));
+  app.use('/api/customers', requireAdmin, createCustomersRouter(db));
+  app.use('/api/settings', createSettingsRouter(db, { requireAdmin }));
 
   if (serveStatic && fs.existsSync(path.join(distDir, 'index.html'))) {
     app.use(express.static(distDir));

@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
 
 const STORAGE_KEY = 'lumina.user.v1';
 const AuthContext = createContext(null);
@@ -23,8 +32,17 @@ function readStoredUser() {
   return null;
 }
 
+function mapSupabaseUser(sbUser) {
+  if (!sbUser) return null;
+  const email = sbUser.email || '';
+  const metaName = sbUser.user_metadata?.name || sbUser.user_metadata?.full_name || '';
+  const name = metaName.trim() || email.split('@')[0] || 'Account';
+  return { id: sbUser.id, name, email };
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(readStoredUser);
+  const [user, setUser] = useState(() => (isSupabaseConfigured ? null : readStoredUser()));
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [loginOpen, setLoginOpen] = useState(false);
   const userRef = useRef(user);
   const pendingActionRef = useRef(null);
@@ -32,12 +50,44 @@ export function AuthProvider({ children }) {
   const applyUser = useCallback((next) => {
     userRef.current = next;
     setUser(next);
-    try {
-      if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      else localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // The demo profile still works for this tab when storage is blocked.
+    if (!isSupabaseConfigured) {
+      try {
+        if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        else localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // The demo profile still works for this tab when storage is blocked.
+      }
     }
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return undefined;
+    let mounted = true;
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!mounted) return;
+        const mapped = mapSupabaseUser(data?.session?.user);
+        userRef.current = mapped;
+        setUser(mapped);
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (mounted) setAuthReady(true);
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const mapped = mapSupabaseUser(session?.user);
+      userRef.current = mapped;
+      setUser(mapped);
+      setAuthReady(true);
+    });
+
+    return () => {
+      mounted = false;
+      listener?.subscription?.unsubscribe();
+    };
   }, []);
 
   const openLogin = useCallback(() => {
@@ -50,9 +100,8 @@ export function AuthProvider({ children }) {
     setLoginOpen(false);
   }, []);
 
-  const signIn = useCallback(
-    ({ name, email }) => {
-      const next = { name: String(name).trim(), email: String(email).trim() };
+  const finishLogin = useCallback(
+    (next) => {
       applyUser(next);
       setLoginOpen(false);
       const pending = pendingActionRef.current;
@@ -62,8 +111,53 @@ export function AuthProvider({ children }) {
     [applyUser]
   );
 
-  const signOut = useCallback(() => {
+  const signIn = useCallback(
+    async ({ name, email, password }) => {
+      if (isSupabaseConfigured && supabase) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: String(email).trim(),
+          password: String(password),
+        });
+        if (error) throw error;
+        const next = mapSupabaseUser(data.user);
+        finishLogin(next);
+        return next;
+      }
+      const next = { name: String(name).trim(), email: String(email).trim() };
+      finishLogin(next);
+      return next;
+    },
+    [finishLogin]
+  );
+
+  const signUp = useCallback(
+    async ({ name, email, password }) => {
+      if (!isSupabaseConfigured || !supabase) {
+        return signIn({ name, email, password });
+      }
+      const { data, error } = await supabase.auth.signUp({
+        email: String(email).trim(),
+        password: String(password),
+        options: {
+          data: { name: String(name).trim() },
+        },
+      });
+      if (error) throw error;
+      if (data.session?.user) {
+        const next = mapSupabaseUser(data.session.user);
+        finishLogin(next);
+        return { user: next, needsEmailConfirmation: false };
+      }
+      return { user: null, needsEmailConfirmation: true };
+    },
+    [finishLogin, signIn]
+  );
+
+  const signOut = useCallback(async () => {
     pendingActionRef.current = null;
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
     applyUser(null);
   }, [applyUser]);
 
@@ -77,8 +171,19 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, signIn, signOut, requireAuth, loginOpen, openLogin, closeLogin }),
-    [user, signIn, signOut, requireAuth, loginOpen, openLogin, closeLogin]
+    () => ({
+      user,
+      authReady,
+      isSupabaseAuth: isSupabaseConfigured,
+      signIn,
+      signUp,
+      signOut,
+      requireAuth,
+      loginOpen,
+      openLogin,
+      closeLogin,
+    }),
+    [user, authReady, signIn, signUp, signOut, requireAuth, loginOpen, openLogin, closeLogin]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

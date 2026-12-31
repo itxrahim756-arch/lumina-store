@@ -14,15 +14,17 @@ function parseId(raw) {
   return id;
 }
 
-export function createOrdersRouter(db) {
+const noop = (req, res, next) => next();
+
+export function createOrdersRouter(db, { requireAuth = noop, requireAdmin = noop } = {}) {
   const router = Router();
 
-  router.get('/', (req, res) => {
+  router.get('/', requireAuth, (req, res) => {
     const orders = listOrders(db, { email: req.query.email });
     res.json({ orders });
   });
 
-  router.post('/', (req, res) => {
+  router.post('/', requireAuth, (req, res) => {
     const order = createOrder(db, req.body);
     res.status(201).json({ order });
   });
@@ -33,7 +35,7 @@ export function createOrdersRouter(db) {
     res.json({ order });
   });
 
-  router.patch('/:id/status', (req, res) => {
+  router.patch('/:id/status', requireAdmin, (req, res) => {
     const id = parseId(req.params.id);
     const status = req.body && typeof req.body === 'object' ? req.body.status : undefined;
     const order = updateOrderStatus(db, id, status);

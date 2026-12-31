@@ -10,5 +10,5 @@ test('GET /api/health returns ok', async (t) => {
   const app = createApp(db, { serveStatic: false });
 
   const res = await request(app).get('/api/health').expect(200);
-  assert.deepEqual(res.body, { status: 'ok' });
+  assert.deepEqual(res.body, { status: 'ok', auth: 'demo', database: 'sqlite' });
 });

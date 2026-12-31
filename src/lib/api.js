@@ -1,10 +1,25 @@
+import { supabase } from './supabase.js';
+
+async function authHeaders() {
+  if (!supabase) return {};
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function request(path, options = {}) {
   const { body, headers, ...rest } = options;
+  const auth = await authHeaders();
   const response = await fetch(`/api${path}`, {
     ...rest,
     headers: {
       Accept: 'application/json',
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...auth,
       ...headers,
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
