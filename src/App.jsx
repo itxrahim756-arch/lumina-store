@@ -6,6 +6,7 @@ import LoginModal from './components/LoginModal.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { CartProvider } from './context/CartContext.jsx';
+import { SettingsProvider } from './context/SettingsContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import CheckoutPage from './pages/CheckoutPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
@@ -65,11 +66,13 @@ export default function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
-        <AuthProvider>
-          <CartProvider>
-            <AppShell />
-          </CartProvider>
-        </AuthProvider>
+        <SettingsProvider>
+          <AuthProvider>
+            <CartProvider>
+              <AppShell />
+            </CartProvider>
+          </AuthProvider>
+        </SettingsProvider>
       </ToastProvider>
     </BrowserRouter>
   );

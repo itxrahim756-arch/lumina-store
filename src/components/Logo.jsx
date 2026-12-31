@@ -1,12 +1,16 @@
 import { ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useSettings } from '../context/SettingsContext.jsx';
 
 export default function Logo({ light = false, onClick }) {
+  const { settings } = useSettings();
+  const storeName = settings.storeName || 'Lumina';
+
   return (
     <Link
       to="/"
       onClick={onClick}
-      aria-label="Lumina home"
+      aria-label={`${storeName} home`}
       className="group inline-flex shrink-0 items-center gap-2.5"
     >
       <span
@@ -21,7 +25,8 @@ export default function Logo({ light = false, onClick }) {
           light ? 'text-cream-50' : 'text-forest-950'
         }`}
       >
-        Lumina<span className="text-clay-400">.</span>
+        {storeName}
+        <span className="text-clay-400">.</span>
       </span>
     </Link>
   );

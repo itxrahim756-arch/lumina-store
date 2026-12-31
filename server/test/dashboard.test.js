@@ -108,6 +108,78 @@ test('recent orders are newest first and limited to five', async (t) => {
   assert.ok(res.body.recentOrders.every((order) => Array.isArray(order.items)));
 });
 
+test('sales ranges cover 7 days, 30 days and 12 months and reconcile with totals', async (t) => {
+  const { app } = setup(t, { seed: true });
+
+  const res = await request(app).get('/api/dashboard').expect(200);
+  const { sales, salesByDay, thresholds, orderStatusCounts } = res.body;
+  const today = new Date();
+  const todayKey = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  )
+    .toISOString()
+    .slice(0, 10);
+
+  assert.equal(sales['7d'].points.length, 7);
+  assert.equal(sales['30d'].points.length, 30);
+  assert.equal(sales['1y'].points.length, 12);
+  assert.equal(sales['30d'].points.at(-1).key, todayKey);
+  assert.equal(sales['1y'].points.at(-1).key, todayKey.slice(0, 7));
+
+  for (const range of ['7d', '30d', '1y']) {
+    const series = sales[range];
+    assert.equal(series.range, range);
+    assert.equal(series.totals.revenue, 501.98);
+    assert.equal(series.totals.profit, 287.99);
+    assert.equal(series.totals.orders, 4);
+    assert.equal(series.totals.unitsSold, 7);
+    assert.equal(series.totals.averageOrderValue, 125.5);
+    assert.equal(series.previousTotals.revenue, 0);
+    assert.equal(series.previousTotals.orders, 0);
+    assert.equal(
+      series.points.reduce((sum, point) => sum + point.revenue, 0).toFixed(2),
+      '501.98'
+    );
+    assert.ok(series.points.every((point) => point.label && point.fullLabel && point.key));
+  }
+
+  assert.deepEqual(
+    salesByDay,
+    sales['7d'].points.map(({ key, label, revenue, profit, orders }) => ({
+      date: key,
+      label,
+      revenue,
+      profit,
+      orders,
+    }))
+  );
+  assert.equal(thresholds.lowStockThreshold, 5);
+  assert.deepEqual(orderStatusCounts, {
+    placed: 1,
+    processing: 1,
+    shipped: 1,
+    out_for_delivery: 0,
+    delivered: 1,
+    cancelled: 1,
+  });
+});
+
+test('sales ranges compare against the previous period of the same length', async (t) => {
+  const { db, app } = setup(t, { seed: true });
+  const tenDaysAgo = new Date(Date.now() - 10 * 86400000).toISOString();
+  // Seed order 2 (ORD-0002) has a total of 81.49; move it out of the 7-day window.
+  db.prepare('UPDATE orders SET created_at = ? WHERE id = 2').run(tenDaysAgo);
+
+  const res = await request(app).get('/api/dashboard').expect(200);
+  const { sales } = res.body;
+  closeTo(sales['7d'].totals.revenue, 501.98 - 81.49);
+  closeTo(sales['7d'].previousTotals.revenue, 81.49);
+  assert.equal(sales['7d'].previousTotals.orders, 1);
+  closeTo(sales['30d'].totals.revenue, 501.98);
+  assert.equal(sales['30d'].previousTotals.revenue, 0);
+  closeTo(sales['1y'].totals.revenue, 501.98);
+});
+
 test('dashboard works on an empty store and reflects new orders and cancellations', async (t) => {
   const { app } = setup(t);
   const empty = await request(app).get('/api/dashboard').expect(200);

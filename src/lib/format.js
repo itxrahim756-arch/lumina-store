@@ -30,6 +30,20 @@ export function formatMoney(value) {
   return usd.format(Number.isFinite(amount) ? amount : 0);
 }
 
+const usdWhole = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+/** "$75" for whole amounts, "$6.99" otherwise — handy for shipping copy. */
+export function formatMoneyShort(value) {
+  const amount = Number(value);
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return Number.isInteger(safe) ? usdWhole.format(safe) : usd.format(safe);
+}
+
 export function formatDate(value, { withTime = false } = {}) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';

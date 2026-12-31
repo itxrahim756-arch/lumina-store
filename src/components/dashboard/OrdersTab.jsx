@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Eye, ReceiptText, RefreshCw, Search, X } from 'lucide-react';
+import { Download, Eye, ReceiptText, RefreshCw, Search, X } from 'lucide-react';
 import StatusBadge from '../StatusBadge.jsx';
+import { downloadCsv, timestampForFilename } from '../../lib/csv.js';
 import { formatDate, formatMoney, paymentLabel, paymentStatusLabel, statusLabel } from '../../lib/format.js';
+import { useToast } from '../../context/ToastContext.jsx';
 
 const STATUS_FILTERS = [
   'placed',
@@ -13,6 +15,7 @@ const STATUS_FILTERS = [
 ];
 
 export default function OrdersTab({ orders, loading, onRefresh, onOpenOrder }) {
+  const { toast } = useToast();
   const [statusFilter, setStatusFilter] = useState('all');
   const [query, setQuery] = useState('');
 
@@ -35,6 +38,63 @@ export default function OrdersTab({ orders, loading, onRefresh, onOpenOrder }) {
   }, [orders, statusFilter, query]);
 
   const filtersActive = statusFilter !== 'all' || query.trim() !== '';
+  const activeRevenue = useMemo(
+    () =>
+      orders
+        .filter((order) => order.status !== 'cancelled')
+        .reduce((sum, order) => sum + Math.round(order.total * 100), 0) / 100,
+    [orders]
+  );
+
+  const exportCsv = () => {
+    if (filtered.length === 0) return;
+    const rows = [
+      [
+        'Order code',
+        'Tracking number',
+        'Placed at',
+        'Customer',
+        'Email',
+        'Phone',
+        'Address line 1',
+        'Address line 2',
+        'City',
+        'State',
+        'Postal code',
+        'Country',
+        'Payment method',
+        'Payment status',
+        'Status',
+        'Items',
+        'Subtotal (USD)',
+        'Shipping (USD)',
+        'Total (USD)',
+      ],
+      ...filtered.map((order) => [
+        order.code,
+        order.trackingNumber,
+        order.createdAt,
+        order.customer.name,
+        order.customer.email,
+        order.address.phone,
+        order.address.line1,
+        order.address.line2,
+        order.address.city,
+        order.address.state,
+        order.address.postalCode,
+        order.address.country,
+        paymentLabel(order.paymentMethod),
+        paymentStatusLabel(order.paymentStatus),
+        statusLabel(order.status),
+        order.items.map((item) => `${item.name} x${item.quantity}`).join('; '),
+        order.subtotal,
+        order.shipping,
+        order.total,
+      ]),
+    ];
+    downloadCsv(`orders-${timestampForFilename()}.csv`, rows);
+    toast(`Exported ${filtered.length} ${filtered.length === 1 ? 'order' : 'orders'} to CSV`);
+  };
 
   return (
     <div className="space-y-5">
@@ -46,17 +106,28 @@ export default function OrdersTab({ orders, loading, onRefresh, onOpenOrder }) {
           <p className="mt-1 text-sm text-forest-700/70">
             {orders.length} {orders.length === 1 ? 'order' : 'orders'} in total ·{' '}
             {counts.placed + counts.processing + counts.shipped + counts.out_for_delivery} still
-            being fulfilled
+            being fulfilled · {formatMoney(activeRevenue)} in sales
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          className="inline-flex items-center gap-2 self-start rounded-full border border-forest-900/15 bg-white px-4 py-2.5 text-xs font-bold text-forest-900 transition hover:bg-forest-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Refresh orders
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={filtered.length === 0}
+            className="inline-flex items-center gap-2 rounded-full border border-forest-900/15 bg-white px-4 py-2.5 text-xs font-bold text-forest-900 transition hover:bg-forest-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="inline-flex items-center gap-2 rounded-full border border-forest-900/15 bg-white px-4 py-2.5 text-xs font-bold text-forest-900 transition hover:bg-forest-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Refresh orders
+          </button>
+        </div>
       </section>
 
       <section className="rounded-[1.75rem] border border-forest-900/8 bg-white/75 shadow-card">

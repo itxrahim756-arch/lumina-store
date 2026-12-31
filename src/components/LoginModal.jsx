@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Info, Mail, UserRound, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useSettings } from '../context/SettingsContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { useEscapeKey, useLockBodyScroll } from '../lib/hooks.js';
+import { useBackdropDismiss, useEscapeKey, useLockBodyScroll } from '../lib/hooks.js';
 import { isEmail } from '../lib/format.js';
 
 export default function LoginModal() {
   const { loginOpen, closeLogin, signIn } = useAuth();
+  const { settings } = useSettings();
   const { toast } = useToast();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -15,6 +17,7 @@ export default function LoginModal() {
 
   useLockBodyScroll(loginOpen);
   useEscapeKey(loginOpen, closeLogin);
+  const backdropDismiss = useBackdropDismiss(loginOpen, closeLogin);
 
   useEffect(() => {
     if (!loginOpen) return;
@@ -42,9 +45,7 @@ export default function LoginModal() {
   return (
     <div
       className="fade-enter fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-forest-950/55 p-4 backdrop-blur-sm"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeLogin();
-      }}
+      {...backdropDismiss}
     >
       <div
         role="dialog"
@@ -66,7 +67,7 @@ export default function LoginModal() {
         </div>
 
         <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-clay-600">
-          Welcome to Lumina
+          Welcome to {settings.storeName || 'Lumina'}
         </p>
         <h2 id="login-title" className="mt-2 font-display text-3xl font-semibold leading-tight text-forest-950">
           Let’s make this yours.

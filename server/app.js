@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { createCustomersRouter } from './routes/customers.js';
 import { createDashboardRouter } from './routes/dashboard.js';
 import { createOrdersRouter } from './routes/orders.js';
 import { createProductsRouter } from './routes/products.js';
+import { createSettingsRouter } from './routes/settings.js';
 import { ApiError } from './validation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +23,8 @@ export function createApp(db, { serveStatic = true } = {}) {
   app.use('/api/products', createProductsRouter(db));
   app.use('/api/orders', createOrdersRouter(db));
   app.use('/api/dashboard', createDashboardRouter(db));
+  app.use('/api/customers', createCustomersRouter(db));
+  app.use('/api/settings', createSettingsRouter(db));
 
   if (serveStatic && fs.existsSync(path.join(distDir, 'index.html'))) {
     app.use(express.static(distDir));

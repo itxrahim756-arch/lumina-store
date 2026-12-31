@@ -107,7 +107,13 @@ export function cartSubtotal(items) {
   return cents / 100;
 }
 
-export function shippingFor(subtotal) {
-  if (subtotal <= 0) return 0;
-  return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
+export function shippingFor(
+  subtotal,
+  { threshold = FREE_SHIPPING_THRESHOLD, fee = SHIPPING_FEE } = {}
+) {
+  const amount = Number(subtotal);
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  const limit = Number.isFinite(Number(threshold)) && Number(threshold) >= 0 ? Number(threshold) : FREE_SHIPPING_THRESHOLD;
+  const charge = Number.isFinite(Number(fee)) && Number(fee) >= 0 ? Number(fee) : SHIPPING_FEE;
+  return amount >= limit ? 0 : charge;
 }

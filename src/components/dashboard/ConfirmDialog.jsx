@@ -1,5 +1,5 @@
 import { AlertTriangle, Loader2 } from 'lucide-react';
-import { useEscapeKey, useLockBodyScroll } from '../../lib/hooks.js';
+import { useBackdropDismiss, useEscapeKey, useLockBodyScroll } from '../../lib/hooks.js';
 
 export default function ConfirmDialog({
   title,
@@ -11,13 +11,12 @@ export default function ConfirmDialog({
 }) {
   useLockBodyScroll(true);
   useEscapeKey(!busy, onCancel);
+  const backdropDismiss = useBackdropDismiss(!busy, onCancel);
 
   return (
     <div
       className="fade-enter fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-forest-950/55 p-4 backdrop-blur-sm"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onCancel();
-      }}
+      {...backdropDismiss}
     >
       <div
         role="alertdialog"

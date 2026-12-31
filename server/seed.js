@@ -266,6 +266,14 @@ function insertSeedOrders(db, productIds) {
 }
 
 export function seedDatabase(db) {
+  try {
+    const skip = db
+      .prepare("SELECT value FROM settings WHERE key = 'skip_seed'")
+      .get();
+    if (skip?.value === 'true') return;
+  } catch {
+    // Settings table may not exist in older contexts; fall through to normal seeding.
+  }
   const productCount = db.prepare('SELECT COUNT(*) AS count FROM products').get().count;
   if (productCount > 0) return;
 

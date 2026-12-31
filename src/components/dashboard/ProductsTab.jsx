@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Download,
   Package,
   PackagePlus,
   Pencil,
@@ -13,7 +14,9 @@ import {
 import ProductImage from '../ProductImage.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import { api } from '../../lib/api.js';
+import { downloadCsv, timestampForFilename } from '../../lib/csv.js';
 import { formatMoney } from '../../lib/format.js';
+import { useSettings } from '../../context/SettingsContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 
 function marginFor(product) {
@@ -23,8 +26,11 @@ function marginFor(product) {
 
 export default function ProductsTab({ products, loading, onAdd, onEdit, onRefresh }) {
   const { toast } = useToast();
+  const { settings } = useSettings();
+  const lowStockThreshold = settings.lowStockThreshold ?? 5;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -40,17 +46,61 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
     const search = query.trim().toLowerCase();
     return products.filter((product) => {
       const matchesCategory = category === 'All' || product.category === category;
+      const matchesStock = !lowStockOnly || product.quantity <= lowStockThreshold;
       const haystack = `${product.name} ${product.category} ${product.description}`.toLowerCase();
-      return matchesCategory && (!search || haystack.includes(search));
+      return matchesCategory && matchesStock && (!search || haystack.includes(search));
     });
-  }, [products, query, category]);
+  }, [products, query, category, lowStockOnly, lowStockThreshold]);
+
+  const lowStockCount = useMemo(
+    () => products.filter((product) => product.quantity <= lowStockThreshold).length,
+    [products, lowStockThreshold]
+  );
 
   const totalStockValue = useMemo(
     () => products.reduce((sum, product) => sum + product.costPrice * product.quantity, 0),
     [products]
   );
 
-  const filtersActive = query.trim() !== '' || category !== 'All';
+  const filtersActive = query.trim() !== '' || category !== 'All' || lowStockOnly;
+
+  const exportCsv = () => {
+    if (filtered.length === 0) return;
+    const rows = [
+      [
+        'Product ID',
+        'Name',
+        'Category',
+        'Description',
+        'Cost price (USD)',
+        'Sale price (USD)',
+        'Margin %',
+        'Stock',
+        'Stock status',
+        'Created at',
+        'Updated at',
+      ],
+      ...filtered.map((product) => [
+        product.id,
+        product.name,
+        product.category,
+        product.description,
+        product.costPrice,
+        product.salePrice,
+        marginFor(product),
+        product.quantity,
+        product.quantity <= 0
+          ? 'Sold out'
+          : product.quantity <= lowStockThreshold
+            ? 'Low stock'
+            : 'In stock',
+        product.createdAt,
+        product.updatedAt,
+      ]),
+    ];
+    downloadCsv(`products-${timestampForFilename()}.csv`, rows);
+    toast(`Exported ${filtered.length} ${filtered.length === 1 ? 'product' : 'products'} to CSV`);
+  };
 
   const confirmDelete = async () => {
     if (!pendingDelete || deleting) return;
@@ -82,6 +132,15 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            onClick={exportCsv}
+            disabled={filtered.length === 0}
+            className="inline-flex items-center gap-2 rounded-full border border-forest-900/15 bg-white px-4 py-2.5 text-xs font-bold text-forest-900 transition hover:bg-forest-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export CSV
+          </button>
+          <button
+            type="button"
             onClick={onRefresh}
             className="inline-flex items-center gap-2 rounded-full border border-forest-900/15 bg-white px-4 py-2.5 text-xs font-bold text-forest-900 transition hover:bg-forest-50"
           >
@@ -101,25 +160,41 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
 
       <section className="rounded-[1.75rem] border border-forest-900/8 bg-white/75 shadow-card">
         <div className="flex flex-col gap-4 border-b border-forest-900/8 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 py-0.5" role="group" aria-label="Filter products by category">
-            {categories.map((item) => {
-              const active = category === item;
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setCategory(item)}
-                  aria-pressed={active}
-                  className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-bold transition ${
-                    active
-                      ? 'bg-forest-900 text-cream-50'
-                      : 'border border-forest-900/12 bg-white text-forest-800 hover:border-forest-900/30'
-                  }`}
-                >
-                  {item}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 py-0.5" role="group" aria-label="Filter products by category">
+              {categories.map((item) => {
+                const active = category === item;
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setCategory(item)}
+                    aria-pressed={active}
+                    className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-bold transition ${
+                      active
+                        ? 'bg-forest-900 text-cream-50'
+                        : 'border border-forest-900/12 bg-white text-forest-800 hover:border-forest-900/30'
+                    }`}
+                  >
+                    {item}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setLowStockOnly((value) => !value)}
+              aria-pressed={lowStockOnly}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition ${
+                lowStockOnly
+                  ? 'bg-clay-600 text-white'
+                  : 'border border-clay-200 bg-clay-50 text-clay-700 hover:border-clay-400'
+              }`}
+            >
+              <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+              Low stock
+              <span className="tabular-nums opacity-80">{lowStockCount}</span>
+            </button>
           </div>
 
           <div className="relative w-full sm:max-w-xs">
@@ -193,6 +268,7 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
                   onClick={() => {
                     setQuery('');
                     setCategory('All');
+                    setLowStockOnly(false);
                   }}
                   className="mt-6 rounded-full border border-forest-900/15 bg-white px-5 py-2.5 text-sm font-bold text-forest-900 transition hover:bg-forest-50"
                 >
@@ -218,7 +294,7 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
                 {filtered.map((product) => {
                   const margin = marginFor(product);
                   const soldOut = product.quantity <= 0;
-                  const low = product.quantity > 0 && product.quantity <= 5;
+                  const low = product.quantity > 0 && product.quantity <= lowStockThreshold;
                   return (
                     <tr key={product.id} className="transition hover:bg-forest-50/60">
                       <td className="px-6 py-4">
@@ -303,7 +379,8 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
         {filtered.length > 0 && (
           <p className="border-t border-forest-900/8 px-6 py-3.5 text-[11px] font-medium text-forest-600">
             Showing {filtered.length} of {products.length}{' '}
-            {products.length === 1 ? 'product' : 'products'}. Low stock means 5 or fewer left.
+            {products.length === 1 ? 'product' : 'products'}. Low stock means {lowStockThreshold} or
+            fewer left.
           </p>
         )}
       </section>

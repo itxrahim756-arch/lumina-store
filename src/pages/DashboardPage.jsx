@@ -6,21 +6,28 @@ import {
   Package,
   ReceiptText,
   RefreshCw,
+  Settings,
+  Users,
 } from 'lucide-react';
 import LoginGate from '../components/LoginGate.jsx';
+import CustomersTab from '../components/dashboard/CustomersTab.jsx';
 import OrderDetailModal from '../components/dashboard/OrderDetailModal.jsx';
 import OrdersTab from '../components/dashboard/OrdersTab.jsx';
 import OverviewTab from '../components/dashboard/OverviewTab.jsx';
 import ProductFormModal from '../components/dashboard/ProductFormModal.jsx';
 import ProductsTab from '../components/dashboard/ProductsTab.jsx';
+import SettingsTab from '../components/dashboard/SettingsTab.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useSettings } from '../context/SettingsContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'products', label: 'Products', icon: Package },
   { id: 'orders', label: 'Orders', icon: ReceiptText },
+  { id: 'customers', label: 'Customers', icon: Users },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 function DashboardSkeleton() {
@@ -49,6 +56,7 @@ function DashboardSkeleton() {
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { settings } = useSettings();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -78,14 +86,20 @@ export default function DashboardPage() {
     let cancelled = false;
     setRefreshing(true);
     setError('');
-    Promise.all([api.get('/dashboard'), api.get('/products'), api.get('/orders')])
-      .then(([dashboard, productData, orderData]) => {
+    Promise.all([
+      api.get('/dashboard'),
+      api.get('/products'),
+      api.get('/orders'),
+      api.get('/customers'),
+    ])
+      .then(([dashboard, productData, orderData, customerData]) => {
         if (cancelled) return;
         loadedRef.current = true;
         setData({
           dashboard,
           products: productData.products,
           orders: orderData.orders,
+          customers: customerData,
         });
         setStatus('ready');
       })
@@ -145,8 +159,8 @@ export default function DashboardPage() {
             Good to see you, {firstName}.
           </h1>
           <p className="mt-3 max-w-xl text-base leading-7 text-forest-800/65">
-            A live look at Lumina — what’s selling, what’s running low, and where every order is
-            right now.
+            A live look at {settings.storeName || 'Lumina'} — what’s selling, what’s running low,
+            and where every order is right now.
           </p>
         </div>
 
@@ -216,6 +230,15 @@ export default function DashboardPage() {
                     {pendingCount}
                   </span>
                 )}
+                {item.id === 'customers' && data && data.customers ? (
+                  <span
+                    className={`hidden rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums sm:inline ${
+                      active ? 'bg-white/15 text-cream-50' : 'bg-forest-100 text-forest-700'
+                    }`}
+                  >
+                    {data.customers.stats.totalCustomers}
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -252,6 +275,7 @@ export default function DashboardPage() {
         ) : tab === 'overview' ? (
           <OverviewTab
             data={data.dashboard}
+            orders={data.orders}
             onNavigate={setTab}
             onOpenOrder={(order) => setSelectedOrderId(order.id)}
           />
@@ -263,13 +287,17 @@ export default function DashboardPage() {
             onEdit={(product) => setProductModal({ product })}
             onRefresh={refresh}
           />
-        ) : (
+        ) : tab === 'orders' ? (
           <OrdersTab
             orders={data.orders}
             loading={refreshing}
             onRefresh={refresh}
             onOpenOrder={(order) => setSelectedOrderId(order.id)}
           />
+        ) : tab === 'customers' ? (
+          <CustomersTab data={data.customers} loading={refreshing} onRefresh={refresh} />
+        ) : (
+          <SettingsTab onSaved={refresh} />
         )}
       </div>
 

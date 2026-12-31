@@ -1,7 +1,8 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, ShoppingBag, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import { useCart } from '../context/CartContext.jsx';
-import { FREE_SHIPPING_THRESHOLD, shippingFor } from '../lib/cart.js';
+import { useSettings } from '../context/SettingsContext.jsx';
+import { shippingFor } from '../lib/cart.js';
 import { formatMoney } from '../lib/format.js';
 import { useEscapeKey, useLockBodyScroll } from '../lib/hooks.js';
 import ProductImage from './ProductImage.jsx';
@@ -9,6 +10,7 @@ import QuantityStepper from './QuantityStepper.jsx';
 
 export default function CartDrawer() {
   const { items, open, setOpen, count, subtotal, setQuantity, removeItem } = useCart();
+  const { settings } = useSettings();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -18,9 +20,14 @@ export default function CartDrawer() {
   if (!open) return null;
 
   const close = () => setOpen(false);
-  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
-  const progress = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
-  const shipping = shippingFor(subtotal);
+  const threshold = Number(settings.freeShippingThreshold) || 0;
+  const remaining = Math.max(0, threshold - subtotal);
+  const progress =
+    threshold > 0 ? Math.min(100, Math.round((subtotal / threshold) * 100)) : 100;
+  const shipping = shippingFor(subtotal, {
+    threshold,
+    fee: settings.shippingFee,
+  });
 
   const goShop = () => {
     setOpen(false);

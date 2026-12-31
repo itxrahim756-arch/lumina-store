@@ -7,6 +7,7 @@ import {
   emptyCart,
   FREE_SHIPPING_THRESHOLD,
   normalizeCartItems,
+  shippingFor,
 } from './cart.js';
 
 const lamp = {
@@ -81,6 +82,16 @@ test('remove and clear work without touching the old state', () => {
 
   const cleared = cartReducer(state, { type: 'clear' });
   assert.deepEqual(cleared.items, []);
+});
+
+test('shippingFor uses defaults but accepts store settings overrides', () => {
+  assert.equal(shippingFor(0), 0);
+  assert.equal(shippingFor(74.99), 6.99);
+  assert.equal(shippingFor(75), 0);
+  assert.equal(shippingFor(30, { threshold: 50, fee: 9.99 }), 9.99);
+  assert.equal(shippingFor(50, { threshold: 50, fee: 9.99 }), 0);
+  assert.equal(shippingFor(1, { threshold: 0, fee: 9.99 }), 0);
+  assert.equal(shippingFor(20, { threshold: 'bad', fee: 'bad' }), 6.99);
 });
 
 test('normalizeCartItems drops malformed rows and clamps quantities to stock', () => {

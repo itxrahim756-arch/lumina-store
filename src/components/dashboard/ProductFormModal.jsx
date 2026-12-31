@@ -13,7 +13,7 @@ import {
 import ProductImage from '../ProductImage.jsx';
 import { api } from '../../lib/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { useEscapeKey, useLockBodyScroll } from '../../lib/hooks.js';
+import { useBackdropDismiss, useEscapeKey, useLockBodyScroll } from '../../lib/hooks.js';
 
 const CATEGORY_SUGGESTIONS = ['Tech', 'Fashion', 'Home', 'Accessories'];
 const MAX_IMAGE_BYTES = 1.8 * 1024 * 1024;
@@ -148,6 +148,8 @@ export default function ProductFormModal({ product, products = [], onClose, onSa
 
   useLockBodyScroll(true);
   useEscapeKey(!saving, onClose);
+  const overlayDismiss = useBackdropDismiss(!saving, onClose);
+  const backdropDismiss = useBackdropDismiss(!saving, onClose);
 
   const categorySuggestions = useMemo(() => {
     const all = [...CATEGORY_SUGGESTIONS, ...products.map((item) => item.category)];
@@ -255,15 +257,11 @@ export default function ProductFormModal({ product, products = [], onClose, onSa
   return (
     <div
       className="fade-enter fixed inset-0 z-[75] overflow-y-auto bg-forest-950/55 backdrop-blur-sm"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) onClose();
-      }}
+      {...overlayDismiss}
     >
       <div
         className="flex min-h-full items-start justify-center p-4 sm:items-center sm:p-6"
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !saving) onClose();
-        }}
+        {...backdropDismiss}
       >
         <div
           role="dialog"
@@ -585,7 +583,7 @@ export default function ProductFormModal({ product, products = [], onClose, onSa
               </div>
             )}
 
-            <div className="mt-8 flex flex-col-reverse gap-3 border-t border-forest-900/10 pt-6 sm:flex-row sm:items-center sm:justify-end">
+            <div className="sticky bottom-0 -mx-6 mt-8 flex flex-col-reverse gap-3 rounded-b-[2rem] border-t border-forest-900/10 bg-cream-50/95 px-6 py-4 backdrop-blur sm:-mx-8 sm:flex-row sm:items-center sm:justify-end sm:px-8 sm:py-5">
               <button
                 type="button"
                 onClick={onClose}

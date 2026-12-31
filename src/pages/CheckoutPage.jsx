@@ -21,6 +21,7 @@ import { shippingFor } from '../lib/cart.js';
 import { formatMoney, isEmail } from '../lib/format.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useCart } from '../context/CartContext.jsx';
+import { useSettings } from '../context/SettingsContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 
 const PAYMENT_OPTIONS = [
@@ -119,6 +120,7 @@ function Field({ id, label, error, className = '', children }) {
 export default function CheckoutPage() {
   const { user, openLogin } = useAuth();
   const { items, subtotal, clearCart, setOpen: setCartOpen } = useCart();
+  const { settings } = useSettings();
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -140,7 +142,14 @@ export default function CheckoutPage() {
     setForm((previous) => ({ ...previous, name: user.name, email: user.email }));
   }, [user]);
 
-  const shipping = useMemo(() => shippingFor(subtotal), [subtotal]);
+  const shipping = useMemo(
+    () =>
+      shippingFor(subtotal, {
+        threshold: settings.freeShippingThreshold,
+        fee: settings.shippingFee,
+      }),
+    [subtotal, settings.freeShippingThreshold, settings.shippingFee]
+  );
   const total = useMemo(() => Math.round((subtotal + shipping) * 100) / 100, [subtotal, shipping]);
 
   const setField = (field, value) => {

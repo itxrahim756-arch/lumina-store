@@ -13,12 +13,19 @@ import {
 import Logo from './Logo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useCart } from '../context/CartContext.jsx';
+import { useSettings } from '../context/SettingsContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { formatMoneyShort } from '../lib/format.js';
 
 export default function Header() {
   const { user, openLogin, signOut } = useAuth();
   const { count, setOpen: setCartOpen } = useCart();
+  const { settings } = useSettings();
   const { toast } = useToast();
+  const freeShippingCopy =
+    settings.freeShippingThreshold <= 0
+      ? 'Free shipping on every order'
+      : `Free shipping on orders over ${formatMoneyShort(settings.freeShippingThreshold)}`;
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -44,9 +51,13 @@ export default function Header() {
         <p className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 py-2 text-center text-[11px] font-semibold tracking-wide sm:text-xs">
           <Truck className="h-3.5 w-3.5 shrink-0 text-sun-300" aria-hidden="true" />
           <span>
-            Free shipping on orders over $75
-            <span className="mx-1.5 text-cream-200/50">·</span>
-            <span className="text-cream-100/80">Demo store — no real payments</span>
+            {freeShippingCopy}
+            {settings.announcement && (
+              <>
+                <span className="mx-1.5 text-cream-200/50">·</span>
+                <span className="text-cream-100/80">{settings.announcement}</span>
+              </>
+            )}
           </span>
         </p>
       </div>

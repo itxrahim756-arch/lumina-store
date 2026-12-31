@@ -23,7 +23,7 @@ import {
   statusLabel,
 } from '../../lib/format.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { useEscapeKey, useLockBodyScroll } from '../../lib/hooks.js';
+import { useBackdropDismiss, useEscapeKey, useLockBodyScroll } from '../../lib/hooks.js';
 
 const NEXT_STATUS = {
   placed: 'processing',
@@ -49,6 +49,8 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
 
   useLockBodyScroll(true);
   useEscapeKey(!updating, onClose);
+  const overlayDismiss = useBackdropDismiss(!updating, onClose);
+  const backdropDismiss = useBackdropDismiss(!updating, onClose);
 
   const nextStatus = NEXT_STATUS[order.status] ?? null;
   const canCancel = CANCELLABLE.includes(order.status);
@@ -78,15 +80,11 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
   return (
     <div
       className="fade-enter fixed inset-0 z-[75] overflow-y-auto bg-forest-950/55 backdrop-blur-sm"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !updating) onClose();
-      }}
+      {...overlayDismiss}
     >
       <div
         className="flex min-h-full items-start justify-center p-4 sm:items-center sm:p-6"
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !updating) onClose();
-        }}
+        {...backdropDismiss}
       >
         <div
           role="dialog"

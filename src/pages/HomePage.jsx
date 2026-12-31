@@ -4,9 +4,13 @@ import {
   ArrowDown,
   ArrowRight,
   ChevronDown,
+  Globe2,
+  Headphones,
   PackageCheck,
   RefreshCw,
+  RotateCcw,
   Search,
+  ShieldCheck,
   Sparkles,
   Truck,
   UserRound,
@@ -15,9 +19,10 @@ import {
 import ProductCard from '../components/ProductCard.jsx';
 import ProductImage from '../components/ProductImage.jsx';
 import { api } from '../lib/api.js';
-import { formatMoney } from '../lib/format.js';
+import { formatMoney, formatMoneyShort } from '../lib/format.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useCart } from '../context/CartContext.jsx';
+import { useSettings } from '../context/SettingsContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 
 const SORT_OPTIONS = [
@@ -49,7 +54,12 @@ function SkeletonGrid() {
 export default function HomePage() {
   const { requireAuth } = useAuth();
   const { addItem, setOpen: setCartOpen } = useCart();
+  const { settings } = useSettings();
   const { toast } = useToast();
+  const freeShippingCopy =
+    settings.freeShippingThreshold <= 0
+      ? 'Free shipping on every order'
+      : `Free shipping over ${formatMoneyShort(settings.freeShippingThreshold)}`;
 
   const [products, setProducts] = useState([]);
   const [status, setStatus] = useState('loading');
@@ -88,6 +98,25 @@ export default function HomePage() {
     return ['All', ...seen];
   }, [products]);
 
+  const categoryCards = useMemo(() => {
+    const map = new Map();
+    for (const product of products) {
+      if (!map.has(product.category)) {
+        map.set(product.category, {
+          name: product.category,
+          count: 0,
+          imageUrl: product.imageUrl,
+          minPrice: product.salePrice,
+        });
+      }
+      const entry = map.get(product.category);
+      entry.count += 1;
+      if (!entry.imageUrl && product.imageUrl) entry.imageUrl = product.imageUrl;
+      if (product.salePrice < entry.minPrice) entry.minPrice = product.salePrice;
+    }
+    return [...map.values()];
+  }, [products]);
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     const list = products.filter((product) => {
@@ -113,6 +142,11 @@ export default function HomePage() {
 
   const scrollToShop = () => {
     document.getElementById('shop')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const selectCategoryAndScroll = (name) => {
+    setCategory(name);
+    scrollToShop();
   };
 
   const resetFilters = () => {
@@ -146,7 +180,7 @@ export default function HomePage() {
           <div className="rise-enter">
             <span className="inline-flex items-center gap-2 rounded-full border border-forest-900/10 bg-white/70 px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-forest-700 shadow-sm">
               <Sparkles className="h-3.5 w-3.5 text-clay-500" aria-hidden="true" />
-              Small joys, well made
+              Nationwide storefront · Curated essentials
             </span>
 
             <h1 className="mt-6 font-display text-[2.9rem] font-semibold leading-[0.98] tracking-[-0.03em] text-forest-950 sm:text-6xl lg:text-[4.9rem]">
@@ -156,8 +190,8 @@ export default function HomePage() {
             </h1>
 
             <p className="mt-6 max-w-lg text-base leading-7 text-forest-800/70 sm:text-lg">
-              A small, considered collection of tech, style and home pieces — picked for the way
-              they make ordinary days feel a little more special.
+              Quality tech, apparel, and home essentials shipped nationwide — with clear pricing,
+              instant order tracking, and simple checkout.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -183,7 +217,7 @@ export default function HomePage() {
                 <span className="grid h-7 w-7 place-items-center rounded-full bg-forest-100 text-forest-700">
                   <Truck className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
-                Free shipping over $75
+                {freeShippingCopy}
               </span>
               <span className="inline-flex items-center gap-2">
                 <span className="grid h-7 w-7 place-items-center rounded-full bg-sun-100 text-clay-600">
@@ -250,7 +284,7 @@ export default function HomePage() {
                 <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-forest-500">
                   On the house
                 </p>
-                <p className="text-sm font-extrabold text-forest-950">Free shipping over $75</p>
+                <p className="text-sm font-extrabold text-forest-950">{freeShippingCopy}</p>
               </div>
             </div>
 
@@ -268,6 +302,116 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* National Service / Trust Strip */}
+      <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8 lg:pb-16">
+        <div className="grid gap-4 rounded-[2rem] border border-forest-900/8 bg-white/75 p-5 shadow-card sm:grid-cols-2 lg:grid-cols-4 lg:p-6">
+          {[
+            {
+              icon: Truck,
+              title: 'Nationwide delivery',
+              detail: freeShippingCopy,
+              tone: 'bg-forest-100 text-forest-700',
+            },
+            {
+              icon: PackageCheck,
+              title: 'Real-time tracking',
+              detail: 'Follow every order step online',
+              tone: 'bg-sun-100 text-amber-800',
+            },
+            {
+              icon: RotateCcw,
+              title: 'Simple 30-day policy',
+              detail: 'Hassle-free demo returns copy',
+              tone: 'bg-clay-100 text-clay-700',
+            },
+            {
+              icon: Headphones,
+              title: 'Dedicated support',
+              detail: settings.supportEmail || 'Help whenever you need it',
+              tone: 'bg-sky-50 text-sky-700',
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.title} className="flex items-start gap-3.5 rounded-2xl p-2">
+                <span
+                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${item.tone}`}
+                >
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-forest-950">{item.title}</p>
+                  <p className="mt-0.5 truncate text-xs font-medium text-forest-600">
+                    {item.detail}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Shop by Category */}
+      {status === 'ready' && categoryCards.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8 lg:pb-16">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-clay-600">
+                Shop by department
+              </p>
+              <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-forest-950 sm:text-4xl">
+                Browse categories.
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => selectCategoryAndScroll('All')}
+              className="inline-flex w-fit items-center gap-1.5 text-xs font-extrabold text-forest-800 transition hover:text-clay-600"
+            >
+              View full catalog
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {categoryCards.slice(0, 4).map((item) => (
+              <button
+                key={item.name}
+                type="button"
+                onClick={() => selectCategoryAndScroll(item.name)}
+                className="group relative overflow-hidden rounded-[1.75rem] border border-forest-900/8 bg-white/80 text-left shadow-card transition hover:-translate-y-1 hover:shadow-lift"
+              >
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-forest-100">
+                  <ProductImage
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="h-full w-full"
+                    imageClassName="object-cover transition duration-500 group-hover:scale-105"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-forest-950/65 via-forest-950/15 to-transparent"
+                  />
+                  <div className="absolute inset-x-4 bottom-3.5 flex items-end justify-between gap-2 text-cream-50">
+                    <div>
+                      <p className="font-display text-xl font-semibold leading-tight">
+                        {item.name}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-semibold text-cream-100/80">
+                        {item.count} {item.count === 1 ? 'item' : 'items'} · From{' '}
+                        {formatMoneyShort(item.minPrice)}
+                      </p>
+                    </div>
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cream-50/90 text-forest-950 transition group-hover:bg-sun-300">
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Spotlight */}
       {status === 'ready' && spotlightProduct && (
@@ -323,8 +467,9 @@ export default function HomePage() {
               Find your new favourite.
             </h2>
             <p className="mt-4 text-base leading-7 text-forest-800/65">
-              Seven little luxuries for everyday life. Browse by category, search for something
-              specific, or simply see what catches your eye.
+              {products.length > 0
+                ? `${products.length} curated ${products.length === 1 ? 'item' : 'items'} ready to ship nationwide. Browse by category, search for something specific, or sort by price.`
+                : 'Curated essentials for everyday life. Browse by category, search for something specific, or simply see what catches your eye.'}
             </p>
           </div>
 
@@ -463,6 +608,76 @@ export default function HomePage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Nationwide coverage & tracking banner */}
+      <section className="mx-auto max-w-7xl px-4 pb-6 sm:px-6 lg:px-8">
+        <div className="relative overflow-hidden rounded-[2.5rem] bg-forest-950 px-6 py-12 text-cream-50 shadow-lift sm:px-12 sm:py-16">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-sun-300/15 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-clay-400/15 blur-3xl"
+          />
+          <div className="relative grid gap-10 lg:grid-cols-[1.25fr_0.75fr] lg:items-center">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-sun-300">
+                <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Delivering across the country
+              </span>
+              <h2 className="mt-4 max-w-xl font-display text-3xl font-semibold leading-[1.05] tracking-tight sm:text-4xl lg:text-[2.75rem]">
+                Every order tracked from warehouse to doorstep.
+              </h2>
+              <p className="mt-4 max-w-lg text-sm leading-7 text-cream-100/75 sm:text-base">
+                Get an instant order code and live tracking timeline the moment you check out. No
+                guesswork, no waiting for emails — just clear status updates at every milestone.
+              </p>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Link
+                  to="/orders"
+                  className="inline-flex items-center gap-2 rounded-full bg-sun-300 px-6 py-3 text-sm font-bold text-forest-950 transition hover:bg-sun-200"
+                >
+                  Track an order
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={scrollToShop}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-6 py-3 text-sm font-bold text-cream-50 transition hover:bg-white/15"
+                >
+                  Browse catalog
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              {[
+                { label: 'Delivery reach', value: 'Nationwide', icon: Truck },
+                { label: 'Tracking', value: 'Live steps', icon: PackageCheck },
+                { label: 'Checkout', value: 'Demo ready', icon: ShieldCheck },
+                { label: 'Catalog', value: `${products.length || 0} items`, icon: Sparkles },
+              ].map((stat) => {
+                const Icon = stat.icon;
+                return (
+                  <div
+                    key={stat.label}
+                    className="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm"
+                  >
+                    <Icon className="h-5 w-5 text-sun-300" aria-hidden="true" />
+                    <p className="mt-3 font-display text-2xl font-semibold leading-none text-cream-50">
+                      {stat.value}
+                    </p>
+                    <p className="mt-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-cream-100/55">
+                      {stat.label}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </section>
     </>
   );

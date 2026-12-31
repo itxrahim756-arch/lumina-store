@@ -1,11 +1,10 @@
 import {
-  FREE_SHIPPING_THRESHOLD_CENTS,
   ORDER_STATUSES,
   PAYMENT_METHODS,
-  SHIPPING_FEE_CENTS,
   STATUS_NOTES,
   STATUS_TRANSITIONS,
 } from './constants.js';
+import { getSettings } from './settings.js';
 import { ApiError, isPlainObject } from './validation.js';
 
 const toCents = (amount) => Math.round((Number(amount) + Number.EPSILON) * 100);
@@ -221,8 +220,11 @@ export function createOrder(db, payload) {
     });
 
     const subtotalCents = lines.reduce((sum, line) => sum + line.lineCents, 0);
+    const settings = getSettings(db);
+    const freeShippingThresholdCents = toCents(settings.freeShippingThreshold);
+    const shippingFeeCents = toCents(settings.shippingFee);
     const shippingCents =
-      subtotalCents >= FREE_SHIPPING_THRESHOLD_CENTS ? 0 : SHIPPING_FEE_CENTS;
+      subtotalCents >= freeShippingThresholdCents ? 0 : shippingFeeCents;
     const totalCents = subtotalCents + shippingCents;
     const paymentStatus = data.paymentMethod === 'cod' ? 'pending' : 'paid';
 
