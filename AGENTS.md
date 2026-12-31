@@ -122,6 +122,17 @@ Dashboard JSON: `{ stats:{totalRevenue,totalProfit,totalOrders,pendingOrders,tot
 - This machine has ~8 GB RAM and often only ~1 GB free (user's Chrome + Electron apps running). Launching the cached Chromium with default flags during `npm run dev` once crashed the Vite process with a V8 out-of-memory error. The reliable smoke setup is: build, run `npm start` (single Express process), and launch Chromium with lean flags (`--disable-gpu --process-per-site --renderer-process-limit=1 --disable-extensions --disable-background-networking --disable-sync --no-first-run --mute-audio`). Screenshots use `fullPage: true`, so sticky headers/fixed modals can look misplaced in tall screenshots — that is a capture artifact, not necessarily a UI bug (verify with bounding boxes / scroll probes).
 - `npm run dev` server is `node --watch`; DB writes in the dashboard appear on browser refresh, not via websockets.
 
+## Deployment (Vercel + Supabase, verified 2026-12-31)
+
+- GitHub branch `main` deploys to Vercel. Vercel function entry: `api/index.js` → `server/app-pg.js` (`createPgApp(pool, { supabase })`), Postgres via `pg`, auth verification via Supabase `getUser(token)`.
+- `vercel.json` rewrites `/api/(.*)` → `/api/index.js`, SPA fallback for non-API routes, and `functions["api/index.js"].includeFiles = "supabase/schema.sql"` so the SQL schema is bundled with the function.
+- **2026-12-31 incident:** deployed site loaded but had no products and no dashboard because `api/index.js` and `server/app-pg.js` were untracked locally and never pushed to `main`; `vercel.json` pointed at a function that did not exist in the repo. Both are now committed. `.env.example` / `README.md` document required Vercel env vars.
+- Vercel env vars required: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, optional `ADMIN_EMAILS`.
+- `DATABASE_URL` on Vercel must be the Supabase **Session pooler** or **Transaction pooler** string (`aws-0-<region>.pooler.supabase.com`), not direct `db.<ref>.supabase.co` (IPv6-only; Vercel functions cannot reach it). Local `.env` still uses the direct host and works from this machine.
+- `/api/health` on the pg app is exempt from the schema/seed bootstrap middleware and returns `200 {status:'ok',auth,database:'postgres'}` or `503 {status:'error',database:'error',code,message,hint?}` with a pooler hint for direct `*.supabase.co` hosts.
+- Verified locally through the actual `api/index.js` handler against the Supabase DB: `/api/health` 200, `/api/products` 200 (7 seeded products), `/api/dashboard` 401 without a bearer token. Failure path verified with fake direct host → 503 + hint. `npm test` 66 pass, `npm run build` exit 0.
+- `server/app-pg.js` has no automated tests (covered only by the manual handler checks above); `npm test` covers the SQLite app.
+
 ## Agent rules for this repo
 
 - Do not claim auth, payment, or security features that do not exist; the app is explicitly a demo. Sign-in is a localStorage profile and payments are simulated statuses.

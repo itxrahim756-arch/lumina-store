@@ -207,7 +207,7 @@ export default function LoginModal() {
                   onChange={(event) => setName(event.target.value)}
                   aria-invalid={Boolean(errors.name)}
                   aria-describedby={errors.name ? 'login-name-error' : undefined}
-                  className="field-input pl-11"
+                  className="field-input !pl-11"
                 />
               </div>
               {errors.name && (
@@ -238,7 +238,7 @@ export default function LoginModal() {
                 onChange={(event) => setEmail(event.target.value)}
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={errors.email ? 'login-email-error' : undefined}
-                className="field-input pl-11"
+                className="field-input !pl-11"
               />
             </div>
             {errors.email && (
@@ -271,7 +271,7 @@ export default function LoginModal() {
                   onChange={(event) => setPassword(event.target.value)}
                   aria-invalid={Boolean(errors.password)}
                   aria-describedby={errors.password ? 'login-password-error' : undefined}
-                  className="field-input pl-11"
+                  className="field-input !pl-11"
                 />
               </div>
               {errors.password && (

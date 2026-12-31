@@ -308,6 +308,33 @@ A Playwright smoke script was run against the live dev server during the final v
 
 ---
 
+## Deploying (Vercel + Supabase)
+
+The repo is set up to deploy on Vercel with Supabase for Auth and Postgres in production:
+
+- `api/index.js` is the Vercel serverless function; it runs the Postgres-backed API in `server/app-pg.js`.
+- `vercel.json` rewrites `/api/*` to `api/index.js` and bundles `supabase/schema.sql` with the function. Tables are created and seeded on the first API request.
+- Local development keeps using SQLite (`server/index.js`) unless you run `node server/setup-supabase.js`.
+
+**Required Vercel Project Settings → Environment Variables** (set for Production and Preview, then redeploy so the `VITE_` values are baked into the build):
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Supabase Postgres connection string. **Use the Supabase "Session pooler" or "Transaction pooler" string** (`aws-0-<region>.pooler.supabase.com`), not the direct `db.<ref>.supabase.co` host — the direct host is IPv6-only and unreachable from Vercel functions. |
+| `SUPABASE_URL` | Supabase project URL used by the API to verify auth tokens. |
+| `SUPABASE_PUBLISHABLE_KEY` | Supabase publishable (anon) key used by the API. |
+| `VITE_SUPABASE_URL` | Same project URL, baked into the browser build. |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Same publishable key, baked into the browser build. |
+| `ADMIN_EMAILS` | Optional comma-separated list of emails allowed to use the dashboard. Leave blank to allow any signed-in Supabase user. |
+
+To check a deployment, open `https://<your-deployment>/api/health`. It should return
+`{"status":"ok","auth":"supabase","database":"postgres"}`. If it returns `503` with
+`database: "error"`, the message/code/hint describes the database failure.
+
+> `api/index.js` and `server/app-pg.js` must be committed to the branch Vercel deploys from; if they are missing from the repo, `/api/*` has no function behind it and the storefront loads with no products or dashboard.
+
+---
+
 ## Design & planning docs
 
 - Design spec: `docs/superpowers/specs/2026-12-30-online-store-design.md`
