@@ -2,7 +2,25 @@
 
 Last updated: 2027-01-01
 
-## Public Seller Dashboard (2027-01-01)
+## Security hardening: admin-protected dashboard (2027-01-01)
+
+The earlier public-dashboard behavior was reverted per security requirements.
+
+- Auth (`server/supabase.js`): `isAdminUser` grants admin only for a verified Supabase user with trusted `app_metadata.role`/`roles` containing `admin`, or a **confirmed** email listed in server-only `ADMIN_EMAILS` (case-insensitive, comma-separated; empty list grants no one). `user_metadata` is never trusted.
+- Middleware (`createAuthMiddleware`): `requireUser`/`requireAdmin` fail closed (`503`) when no Supabase client is configured; missing/invalid token → `401`; non-admin → `403`.
+- SQLite (`server/app.js` + `server/routes/*`) and Postgres (`server/app-pg.js`) parity:
+  - Public storefront reads: `GET /api/products`, `GET /api/products/:id`, `GET /api/settings`, `/api/health`, `/api/config`.
+  - Admin-only: `/api/dashboard`, `/api/customers`, `GET /api/orders` all, product POST/PUT/DELETE, `PATCH /api/orders/:id/status`, `PUT /api/settings`, `POST /api/settings/reset`.
+  - Customer-scoped: `GET /api/orders?email=` only with own signed-in email (unless admin); `GET /api/orders/:id` only owner or admin.
+  - `POST /api/orders` keeps legacy local demo behavior when auth is unconfigured and still requires Supabase sign-in when configured.
+- Frontend: `DashboardPage` shows `LoginGate` when signed out and an admin-required state on 401/403; `TrackingPage` gates on sign-in and surfaces owner-only errors; `LoginGate` copy adapts when Supabase Auth is configured.
+- Regression tests: `server/test/security.test.js`, `server/test/security-pg.test.js`, shared `server/test/helpers/auth.js`; old `public-dashboard*.test.js` removed. Existing API tests now inject an admin Supabase stub.
+- Verification: `npm test` → **84 pass, 0 fail**; `npm run build` → exit 0. Post-fix Postgres check: `SELECT 1` succeeded via Session pooler `5432` after percent-encoding. Browser smoke against production build (`http://127.0.0.1:3101`, Supabase auth configured): storefront rendered seeded products; logged-out `/dashboard` showed admin LoginGate, no dashboard data; login modal opened with password field; product/settings GETs 200 while all protected GETs/writes returned 401; no browser console/page errors. `npm start` health returned `{"status":"ok","auth":"supabase","database":"connected"}`.
+- Local `.env`: `DATABASE_URL` diagnosis found 3 `@` chars because the raw 15-char password contains `@` and `/` and was not percent-encoded; host was `aws-0-eu-west-1.pooler.supabase.com` port `6543` (Transaction pooler). Fixed by percent-encoding the password and switching to Session pooler port `5432`; see README/.env.example. `ADMIN_EMAIL` key in `.env` is empty; server reads `ADMIN_EMAILS` (plural).
+- Docs updated: `README.md`, `.env.example`, `AGENTS.md`.
+- Deployment: not deployed; live URL previously returned `DEPLOYMENT_NOT_FOUND`. Do not deploy until verified admin env is set on Vercel (`ADMIN_EMAILS` or Supabase `app_metadata.role = "admin"`).
+
+## Public Seller Dashboard (2027-01-01, superseded)
 
 User approved full public access because Lumina is a demo project.
 - `src/pages/DashboardPage.jsx`: removed `LoginGate`; data loads for signed-out visitors; generic welcome/caption when no user.

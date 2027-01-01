@@ -9,6 +9,8 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
+import LoginGate from '../components/LoginGate.jsx';
+import { isSupabaseConfigured } from '../lib/supabase.js';
 import CustomersTab from '../components/dashboard/CustomersTab.jsx';
 import OrderDetailModal from '../components/dashboard/OrderDetailModal.jsx';
 import OrdersTab from '../components/dashboard/OrdersTab.jsx';
@@ -54,7 +56,7 @@ function DashboardSkeleton() {
 }
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, authReady, signOut } = useAuth();
   const { settings } = useSettings();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -72,6 +74,18 @@ export default function DashboardPage() {
   const loadedRef = useRef(false);
 
   useEffect(() => {
+    if (!authReady) return undefined;
+    if (!user) {
+      loadedRef.current = false;
+      setData(null);
+      setStatus('idle');
+      setError('');
+      setRefreshing(false);
+      setProductModal(null);
+      setSelectedOrderId(null);
+      return undefined;
+    }
+
     let cancelled = false;
     setRefreshing(true);
     setError('');
@@ -95,7 +109,11 @@ export default function DashboardPage() {
       .catch((err) => {
         if (cancelled) return;
         setError(err.message);
-        if (loadedRef.current) {
+        if (err.status === 401 || err.status === 403) {
+          loadedRef.current = false;
+          setData(null);
+          setStatus('forbidden');
+        } else if (loadedRef.current) {
           toast(`Couldn’t refresh the dashboard: ${err.message}`, 'error');
         } else {
           setStatus('error');
@@ -108,7 +126,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, toast]);
+  }, [authReady, user, reloadKey, toast]);
 
   const refresh = () => setReloadKey((value) => value + 1);
 
@@ -127,6 +145,56 @@ export default function DashboardPage() {
       ).length
     : 0;
 
+  if (!authReady) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+        <DashboardSkeleton />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <LoginGate
+        eyebrow="Seller dashboard"
+        title="Sign in as an admin to open the dashboard."
+        description="The storefront is public, but the seller dashboard, customer directory and order management require an administrator account."
+        note={
+          isSupabaseConfigured
+            ? 'Use an administrator account. Customer accounts cannot open the dashboard.'
+            : 'Admin access requires Supabase Auth to be configured on the server.'
+        }
+      />
+    );
+  }
+
+  if (status === 'forbidden') {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-20 sm:px-6 lg:py-24">
+        <div className="rounded-[2.5rem] border border-forest-900/8 bg-white/70 px-6 py-12 text-center shadow-card sm:px-12">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-clay-600">
+            Admin access required
+          </p>
+          <h1 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight text-forest-950 sm:text-4xl">
+            This account isn’t an administrator.
+          </h1>
+          <p className="mx-auto mt-4 max-w-md text-sm leading-7 text-forest-700/70">
+            {error || 'Admin access required for this action.'} You’re signed in as{' '}
+            <span className="font-bold text-forest-900">{user.email || user.name}</span>. Sign out
+            and sign in with an administrator account to manage the store.
+          </p>
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-forest-900 px-6 py-3.5 text-sm font-bold text-cream-50 shadow-card transition hover:bg-forest-800"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -135,7 +203,7 @@ export default function DashboardPage() {
             Seller dashboard
           </p>
           <h1 className="mt-2.5 font-display text-4xl font-semibold leading-[1.02] tracking-tight text-forest-950 sm:text-5xl">
-            {user ? `Good to see you, ${firstName}.` : 'Welcome to the seller dashboard.'}
+            Good to see you, {firstName}.
           </h1>
           <p className="mt-3 max-w-xl text-base leading-7 text-forest-800/65">
             A live look at {settings.storeName || 'Lumina'} — what’s selling, what’s running low,
@@ -225,14 +293,7 @@ export default function DashboardPage() {
 
         {data && (
           <p className="text-xs font-semibold text-forest-600">
-            {user ? (
-              <>
-                Signed in as <span className="text-forest-900">{user.name}</span> · demo data, no
-                real sales
-              </>
-            ) : (
-              'Open demo dashboard · no sign-in required'
-            )}
+            Signed in as <span className="text-forest-900">{user.name}</span> · admin dashboard
           </p>
         )}
       </div>

@@ -280,10 +280,12 @@ export function getDashboard(db, now = new Date()) {
   };
 }
 
-export function createDashboardRouter(db) {
+const noop = (req, res, next) => next();
+
+export function createDashboardRouter(db, { requireAdmin = noop } = {}) {
   const router = Router();
 
-  router.get('/', (req, res) => {
+  router.get('/', requireAdmin, (req, res) => {
     res.json(getDashboard(db));
   });
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import request from 'supertest';
+import { adminRequest as request, testSupabase } from './helpers/auth.js';
 import { createApp } from '../app.js';
 import { DEFAULT_SETTINGS } from '../constants.js';
 import { openDatabase } from '../db.js';
@@ -9,7 +9,7 @@ import { seedDatabase } from '../seed.js';
 function setup(t, { seed = false } = {}) {
   const db = openDatabase(':memory:', { seed });
   t.after(() => db.close());
-  return { db, app: createApp(db, { serveStatic: false }) };
+  return { db, app: createApp(db, { serveStatic: false, supabase: testSupabase }) };
 }
 
 test('GET /api/settings returns the default store settings and defaults', async (t) => {
