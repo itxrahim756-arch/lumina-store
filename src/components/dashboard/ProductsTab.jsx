@@ -24,10 +24,18 @@ function marginFor(product) {
   return Math.round(((product.salePrice - product.costPrice) / product.salePrice) * 1000) / 10;
 }
 
-export default function ProductsTab({ products, loading, onAdd, onEdit, onRefresh }) {
+export default function ProductsTab({
+  products,
+  loading,
+  onAdd,
+  onEdit,
+  onRefresh,
+  readOnly = false,
+  lowStockThresholdOverride,
+}) {
   const { toast } = useToast();
   const { settings } = useSettings();
-  const lowStockThreshold = settings.lowStockThreshold ?? 5;
+  const lowStockThreshold = lowStockThresholdOverride ?? settings.lowStockThreshold ?? 5;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [lowStockOnly, setLowStockOnly] = useState(false);
@@ -147,14 +155,16 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={onAdd}
-            className="inline-flex items-center gap-2 rounded-full bg-forest-900 px-5 py-2.5 text-xs font-bold text-cream-50 shadow-card transition hover:bg-forest-800"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add product
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={onAdd}
+              className="inline-flex items-center gap-2 rounded-full bg-forest-900 px-5 py-2.5 text-xs font-bold text-cream-50 shadow-card transition hover:bg-forest-800"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add product
+            </button>
+          )}
         </div>
       </section>
 
@@ -249,18 +259,22 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
             </h3>
             <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-forest-700/70">
               {products.length === 0
-                ? 'Add your first product and it will appear on the storefront right away.'
+                ? readOnly
+                  ? 'No sample products are available in this demo.'
+                  : 'Add your first product and it will appear on the storefront right away.'
                 : 'Try a different search or category, or clear the filters to see everything.'}
             </p>
             {products.length === 0 ? (
-              <button
-                type="button"
-                onClick={onAdd}
-                className="mt-6 inline-flex items-center gap-2 rounded-full bg-forest-900 px-5 py-3 text-sm font-bold text-cream-50 transition hover:bg-forest-800"
-              >
-                <PackagePlus className="h-4 w-4" aria-hidden="true" />
-                Add your first product
-              </button>
+              !readOnly && (
+                <button
+                  type="button"
+                  onClick={onAdd}
+                  className="mt-6 inline-flex items-center gap-2 rounded-full bg-forest-900 px-5 py-3 text-sm font-bold text-cream-50 transition hover:bg-forest-800"
+                >
+                  <PackagePlus className="h-4 w-4" aria-hidden="true" />
+                  Add your first product
+                </button>
+              )
             ) : (
               filtersActive && (
                 <button
@@ -287,7 +301,9 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
                   <th scope="col" className="px-4 py-3.5 text-right">Sale price</th>
                   <th scope="col" className="px-4 py-3.5 text-right">Margin</th>
                   <th scope="col" className="px-4 py-3.5 text-right">Stock</th>
-                  <th scope="col" className="px-6 py-3.5 text-right">Actions</th>
+                  {!readOnly && (
+                    <th scope="col" className="px-6 py-3.5 text-right">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-forest-900/8">
@@ -346,28 +362,30 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
                           {soldOut ? 'Sold out' : `${product.quantity} in stock`}
                         </span>
                       </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onEdit(product)}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-forest-900/15 bg-white px-3.5 py-2 text-xs font-bold text-forest-900 transition hover:bg-forest-100"
-                            aria-label={`Edit ${product.name}`}
-                          >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPendingDelete(product)}
-                            className="grid h-8 w-8 place-items-center rounded-full border border-transparent text-forest-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-                            aria-label={`Delete ${product.name}`}
-                            title="Delete product"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </td>
+                      {!readOnly && (
+                        <td className="px-6 py-4">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onEdit(product)}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-forest-900/15 bg-white px-3.5 py-2 text-xs font-bold text-forest-900 transition hover:bg-forest-100"
+                              aria-label={`Edit ${product.name}`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPendingDelete(product)}
+                              className="grid h-8 w-8 place-items-center rounded-full border border-transparent text-forest-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                              aria-label={`Delete ${product.name}`}
+                              title="Delete product"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -385,7 +403,7 @@ export default function ProductsTab({ products, loading, onAdd, onEdit, onRefres
         )}
       </section>
 
-      {pendingDelete && (
+      {!readOnly && pendingDelete && (
         <ConfirmDialog
           title={`Delete “${pendingDelete.name}”?`}
           message="This removes the product from the storefront and dashboard for good. Existing orders keep their own snapshot of the item, so order history is not affected."

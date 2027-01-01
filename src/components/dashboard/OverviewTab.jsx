@@ -58,7 +58,7 @@ function CardHeading({ icon: Icon, title, subtitle, action, tone = 'forest' }) {
   );
 }
 
-export default function OverviewTab({ data, orders = [], onNavigate, onOpenOrder }) {
+export default function OverviewTab({ data, orders = [], onNavigate, onOpenOrder, readOnly = false }) {
   const { stats, sales, lowStock, recentOrders, topProducts, thresholds, orderStatusCounts } = data;
   const [range, setRange] = useState('7d');
 
@@ -254,7 +254,7 @@ export default function OverviewTab({ data, orders = [], onNavigate, onOpenOrder
               onClick={() => onNavigate('orders')}
               className="mt-5 inline-flex items-center justify-center gap-1.5 rounded-full border border-forest-900/12 bg-white px-4 py-2.5 text-xs font-bold text-forest-800 transition hover:bg-forest-50"
             >
-              Manage orders
+              {readOnly ? 'View orders' : 'Manage orders'}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </Card>
@@ -271,7 +271,7 @@ export default function OverviewTab({ data, orders = [], onNavigate, onOpenOrder
                   onClick={() => onNavigate('products')}
                   className="inline-flex shrink-0 items-center gap-1 rounded-full border border-forest-900/12 bg-white px-3 py-1.5 text-[11px] font-bold text-forest-800 transition hover:bg-forest-50"
                 >
-                  Manage
+                  {readOnly ? 'View' : 'Manage'}
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </button>
               }
@@ -319,8 +319,9 @@ export default function OverviewTab({ data, orders = [], onNavigate, onOpenOrder
             <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-sun-100/70 px-3.5 py-3 text-[11px] leading-5 text-forest-800">
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-clay-600" aria-hidden="true" />
               <p>
-                Low stock means {lowStockThreshold} or fewer left on the shelf. Restock popular
-                pieces from the Products tab before they sell out.
+                {readOnly
+                  ? `Sample low-stock alerts mean ${lowStockThreshold} or fewer left. Demo data only — restocking actions are disabled here.`
+                  : `Low stock means ${lowStockThreshold} or fewer left on the shelf. Restock popular pieces from the Products tab before they sell out.`}
               </p>
             </div>
           </Card>

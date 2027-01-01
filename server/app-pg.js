@@ -8,6 +8,7 @@ import {
   STATUS_NOTES,
   STATUS_TRANSITIONS,
 } from './constants.js';
+import { getDemoDashboard } from './demo-dashboard.js';
 import { validateSettingsPatch, SETTING_KEYS } from './settings.js';
 import {
   applySupabaseSchema,
@@ -456,6 +457,13 @@ export function createPgApp(pool, { supabase = null } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '6mb' }));
+
+  // Public, read-only demo dashboard. Registered before the database bootstrap
+  // middleware so synthetic demo traffic never touches Postgres (and still
+  // works during a database outage or with no auth configured).
+  app.get('/api/demo/dashboard', (req, res) => {
+    res.json(getDemoDashboard());
+  });
 
   let readyPromise = null;
   const ensureReady = () => {

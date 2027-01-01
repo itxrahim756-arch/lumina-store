@@ -7,6 +7,7 @@ import { createDashboardRouter } from './routes/dashboard.js';
 import { createOrdersRouter } from './routes/orders.js';
 import { createProductsRouter } from './routes/products.js';
 import { createSettingsRouter } from './routes/settings.js';
+import { getDemoDashboard } from './demo-dashboard.js';
 import { createAuthMiddleware, getPublicSupabaseConfig } from './supabase.js';
 import { ApiError } from './validation.js';
 
@@ -40,6 +41,10 @@ export function createApp(db, { serveStatic = true, supabase = null, pgPool = nu
   });
   app.get('/api/config', (req, res) => {
     res.json(getPublicSupabaseConfig());
+  });
+  // Public, read-only demo dashboard. Synthesized in code; never reads real data.
+  app.get('/api/demo/dashboard', (req, res) => {
+    res.json(getDemoDashboard());
   });
   app.use('/api/products', createProductsRouter(db, { requireAdmin }));
   app.use('/api/orders', createOrdersRouter(db, { requireAuth, requireUser, requireAdmin }));

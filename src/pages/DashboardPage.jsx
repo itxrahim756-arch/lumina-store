@@ -3,14 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
   LayoutDashboard,
+  LockKeyhole,
   Package,
   ReceiptText,
   RefreshCw,
   Settings,
   Users,
 } from 'lucide-react';
-import LoginGate from '../components/LoginGate.jsx';
-import { isSupabaseConfigured } from '../lib/supabase.js';
 import CustomersTab from '../components/dashboard/CustomersTab.jsx';
 import OrderDetailModal from '../components/dashboard/OrderDetailModal.jsx';
 import OrdersTab from '../components/dashboard/OrdersTab.jsx';
@@ -19,6 +18,7 @@ import ProductFormModal from '../components/dashboard/ProductFormModal.jsx';
 import ProductsTab from '../components/dashboard/ProductsTab.jsx';
 import SettingsTab from '../components/dashboard/SettingsTab.jsx';
 import { api } from '../lib/api.js';
+import { dashboardIdentityKey, demoModeCopy } from '../lib/dashboard.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -56,15 +56,30 @@ function DashboardSkeleton() {
 }
 
 export default function DashboardPage() {
-  const { user, authReady, signOut } = useAuth();
+  const { user, authReady } = useAuth();
+
+  if (!authReady) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+        <DashboardSkeleton />
+      </div>
+    );
+  }
+
+  // Keying the view by identity guarantees that data loaded for one account
+  // (especially real admin data) is discarded immediately on any identity
+  // change, even when auth switches directly between two signed-in users.
+  return <DashboardView key={dashboardIdentityKey(user)} />;
+}
+
+function DashboardView() {
+  const { user, signOut, openLogin, isSupabaseAuth } = useAuth();
   const { settings } = useSettings();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const tabParam = searchParams.get('tab');
-  const tab = TABS.some((item) => item.id === tabParam) ? tabParam : 'overview';
-
   const [data, setData] = useState(null);
+  const [mode, setMode] = useState('demo');
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -72,69 +87,116 @@ export default function DashboardPage() {
   const [productModal, setProductModal] = useState(null);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const loadedRef = useRef(false);
+  const loadedAdminRef = useRef(false);
+  const demoCopy = demoModeCopy({ isSupabaseAuth });
 
   useEffect(() => {
-    if (!authReady) return undefined;
-    if (!user) {
-      loadedRef.current = false;
-      setData(null);
-      setStatus('idle');
-      setError('');
-      setRefreshing(false);
-      setProductModal(null);
-      setSelectedOrderId(null);
-      return undefined;
-    }
-
     let cancelled = false;
-    setRefreshing(true);
-    setError('');
-    Promise.all([
-      api.get('/dashboard'),
-      api.get('/products'),
-      api.get('/orders'),
-      api.get('/customers'),
-    ])
-      .then(([dashboard, productData, orderData, customerData]) => {
-        if (cancelled) return;
-        loadedRef.current = true;
-        setData({
-          dashboard,
-          products: productData.products,
-          orders: orderData.orders,
-          customers: customerData,
-        });
-        setStatus('ready');
-      })
-      .catch((err) => {
+
+    const loadDemo = async () => {
+      const demo = await api.get('/demo/dashboard');
+      if (cancelled) return;
+      loadedRef.current = true;
+      loadedAdminRef.current = false;
+      setMode('demo');
+      setData({
+        dashboard: demo.dashboard,
+        products: demo.products,
+        orders: demo.orders,
+        customers: demo.customers,
+        notice: demo.notice,
+      });
+      setStatus('ready');
+    };
+
+    const load = async () => {
+      setRefreshing(true);
+      setError('');
+      try {
+        if (user) {
+          try {
+            const [dashboard, productData, orderData, customerData] = await Promise.all([
+              api.get('/dashboard'),
+              api.get('/products'),
+              api.get('/orders'),
+              api.get('/customers'),
+            ]);
+            if (cancelled) return;
+            loadedRef.current = true;
+            loadedAdminRef.current = true;
+            setMode('admin');
+            setData({
+              dashboard,
+              products: productData.products,
+              orders: orderData.orders,
+              customers: customerData,
+            });
+            setStatus('ready');
+            return;
+          } catch (err) {
+            if (cancelled) return;
+            // Signed-in non-admins, or local-only demo profiles when Supabase
+            // Auth is not configured, fall back to the public read-only demo.
+            if (![401, 403, 503].includes(err.status)) throw err;
+            // Drop any live admin data before falling back so it can never stay
+            // on screen (for example after an admin role or session is revoked).
+            if (loadedAdminRef.current) {
+              loadedRef.current = false;
+              loadedAdminRef.current = false;
+              setData(null);
+              setMode('demo');
+              setStatus('loading');
+              setProductModal(null);
+              setSelectedOrderId(null);
+            }
+          }
+        }
+        await loadDemo();
+      } catch (err) {
         if (cancelled) return;
         setError(err.message);
-        if (err.status === 401 || err.status === 403) {
-          loadedRef.current = false;
-          setData(null);
-          setStatus('forbidden');
-        } else if (loadedRef.current) {
+        if (loadedRef.current) {
           toast(`Couldn’t refresh the dashboard: ${err.message}`, 'error');
         } else {
+          setData(null);
           setStatus('error');
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setRefreshing(false);
-      });
+      }
+    };
 
+    load();
     return () => {
       cancelled = true;
     };
-  }, [authReady, user, reloadKey, toast]);
+  }, [user, reloadKey, toast]);
 
   const refresh = () => setReloadKey((value) => value + 1);
+
+  const isAdminMode = mode === 'admin';
+  const isDemoMode = !isAdminMode;
+  const visibleTabs = TABS.filter((item) => item.id !== 'settings' || isAdminMode);
+
+  const tabParam = searchParams.get('tab');
+  const tab = visibleTabs.some((item) => item.id === tabParam) ? tabParam : 'overview';
 
   const setTab = (nextTab) => {
     const next = new URLSearchParams(searchParams);
     if (nextTab === 'overview') next.delete('tab');
     else next.set('tab', nextTab);
     setSearchParams(next, { replace: true });
+  };
+
+  const handleSignOut = async () => {
+    setData(null);
+    loadedRef.current = false;
+    loadedAdminRef.current = false;
+    setStatus('loading');
+    setMode('demo');
+    setProductModal(null);
+    setSelectedOrderId(null);
+    await signOut();
   };
 
   const firstName = user?.name?.trim().split(/\s+/)[0] || '';
@@ -145,56 +207,6 @@ export default function DashboardPage() {
       ).length
     : 0;
 
-  if (!authReady) {
-    return (
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-        <DashboardSkeleton />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <LoginGate
-        eyebrow="Seller dashboard"
-        title="Sign in as an admin to open the dashboard."
-        description="The storefront is public, but the seller dashboard, customer directory and order management require an administrator account."
-        note={
-          isSupabaseConfigured
-            ? 'Use an administrator account. Customer accounts cannot open the dashboard.'
-            : 'Admin access requires Supabase Auth to be configured on the server.'
-        }
-      />
-    );
-  }
-
-  if (status === 'forbidden') {
-    return (
-      <div className="mx-auto max-w-2xl px-4 py-20 sm:px-6 lg:py-24">
-        <div className="rounded-[2.5rem] border border-forest-900/8 bg-white/70 px-6 py-12 text-center shadow-card sm:px-12">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-clay-600">
-            Admin access required
-          </p>
-          <h1 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight text-forest-950 sm:text-4xl">
-            This account isn’t an administrator.
-          </h1>
-          <p className="mx-auto mt-4 max-w-md text-sm leading-7 text-forest-700/70">
-            {error || 'Admin access required for this action.'} You’re signed in as{' '}
-            <span className="font-bold text-forest-900">{user.email || user.name}</span>. Sign out
-            and sign in with an administrator account to manage the store.
-          </p>
-          <button
-            type="button"
-            onClick={() => signOut()}
-            className="mt-8 inline-flex items-center gap-2 rounded-full bg-forest-900 px-6 py-3.5 text-sm font-bold text-cream-50 shadow-card transition hover:bg-forest-800"
-          >
-            Sign out
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -203,11 +215,12 @@ export default function DashboardPage() {
             Seller dashboard
           </p>
           <h1 className="mt-2.5 font-display text-4xl font-semibold leading-[1.02] tracking-tight text-forest-950 sm:text-5xl">
-            Good to see you, {firstName}.
+            {isAdminMode ? `Good to see you, ${firstName}.` : 'Explore the Lumina dashboard.'}
           </h1>
           <p className="mt-3 max-w-xl text-base leading-7 text-forest-800/65">
-            A live look at {settings.storeName || 'Lumina'} — what’s selling, what’s running low,
-            and where every order is right now.
+            {isAdminMode
+              ? `A live look at ${settings.storeName || 'Lumina'} — what’s selling, what’s running low, and where every order is right now.`
+              : demoCopy.subtitle}
           </p>
         </div>
 
@@ -234,6 +247,48 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {isDemoMode && data && (
+        <div
+          role="status"
+          className="mt-6 flex flex-col gap-3 rounded-[1.5rem] border border-sun-300/70 bg-sun-100/60 px-5 py-4 text-forest-900 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-forest-900 text-sun-300">
+              <LockKeyhole className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-clay-700">
+                Demo data · read only
+              </p>
+              <p className="mt-0.5 max-w-3xl text-xs leading-5 text-forest-800">
+                {data.notice ||
+                  'Sample demo data for preview only — no real customers, orders or store figures are shown.'}{' '}
+                {demoCopy.bannerNote}
+              </p>
+            </div>
+          </div>
+          {!user && demoCopy.showAdminSignIn && (
+            <button
+              type="button"
+              onClick={openLogin}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-forest-900/15 bg-white px-4 py-2.5 text-xs font-bold text-forest-900 transition hover:bg-forest-50"
+            >
+              <LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />
+              Admin sign in
+            </button>
+          )}
+          {user && (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-forest-900/15 bg-white px-4 py-2.5 text-xs font-bold text-forest-900 transition hover:bg-forest-50"
+            >
+              Sign out
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div
@@ -241,7 +296,7 @@ export default function DashboardPage() {
           role="tablist"
           aria-label="Dashboard sections"
         >
-          {TABS.map((item) => {
+          {visibleTabs.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
             return (
@@ -293,7 +348,17 @@ export default function DashboardPage() {
 
         {data && (
           <p className="text-xs font-semibold text-forest-600">
-            Signed in as <span className="text-forest-900">{user.name}</span> · admin dashboard
+            {isAdminMode ? (
+              <>
+                Signed in as <span className="text-forest-900">{user.name}</span> · admin dashboard
+              </>
+            ) : user ? (
+              <>
+                Signed in as <span className="text-forest-900">{user.name}</span> · read-only demo
+              </>
+            ) : (
+              'Public demo · read-only · no sign-in required'
+            )}
           </p>
         )}
       </div>
@@ -324,6 +389,7 @@ export default function DashboardPage() {
             orders={data.orders}
             onNavigate={setTab}
             onOpenOrder={(order) => setSelectedOrderId(order.id)}
+            readOnly={isDemoMode}
           />
         ) : tab === 'products' ? (
           <ProductsTab
@@ -332,6 +398,10 @@ export default function DashboardPage() {
             onAdd={() => setProductModal({ product: null })}
             onEdit={(product) => setProductModal({ product })}
             onRefresh={refresh}
+            readOnly={isDemoMode}
+            lowStockThresholdOverride={
+              isDemoMode ? data.dashboard.thresholds?.lowStockThreshold : undefined
+            }
           />
         ) : tab === 'orders' ? (
           <OrdersTab
@@ -339,6 +409,7 @@ export default function DashboardPage() {
             loading={refreshing}
             onRefresh={refresh}
             onOpenOrder={(order) => setSelectedOrderId(order.id)}
+            readOnly={isDemoMode}
           />
         ) : tab === 'customers' ? (
           <CustomersTab data={data.customers} loading={refreshing} onRefresh={refresh} />
@@ -347,7 +418,7 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {productModal && (
+      {!isDemoMode && productModal && (
         <ProductFormModal
           key={productModal.product?.id ?? 'new'}
           product={productModal.product}
@@ -363,6 +434,7 @@ export default function DashboardPage() {
           order={selectedOrder}
           onClose={() => setSelectedOrderId(null)}
           onUpdated={refresh}
+          readOnly={isDemoMode}
         />
       )}
     </div>
