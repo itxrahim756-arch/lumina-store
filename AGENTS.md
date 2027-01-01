@@ -40,7 +40,7 @@
 | `npm run dev:server` / `npm run dev:client` | Run one side only. |
 | `npm run build` | Builds the SPA into `dist/` with Vite. |
 | `npm start` | Runs `node server/index.js`, serving API + built `dist/` on port 3001. Requires a prior build. |
-| `npm test` | Runs `node --test`; discovers tests under `server/test/` and `src/lib/*.test.js`. Expected: 69 pass, 0 fail. |
+| `npm test` | Runs `node --test`; discovers tests under `server/test/` and `src/lib/*.test.js`. Expected: 74 pass, 0 fail. |
 
 Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `data/store.db`) are read in `server/index.js`. The Vite proxy hard-codes `http://localhost:3001` in `vite.config.js`, so changing `PORT` for dev also requires updating `vite.config.js`.
 
@@ -69,7 +69,7 @@ Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `dat
 | `/checkout` | CheckoutPage | Empty-cart state; login gate + auto-opens login modal if cart has items and user absent; contact/address/payment form (card, upi, netbanking, cod); server error displayed; clears cart and navigates to `/orders/:id?placed=1`. |
 | `/orders` | OrdersPage | Login-gated; fetches `/api/orders?email=` for the demo profile email; empty/error states. |
 | `/orders/:id` | TrackingPage | Public link (no login needed); timeline (desktop horizontal, mobile vertical), event history, cancelled state, address/payment/items; `?placed=1` shows success banner when status is `placed`. |
-| `/dashboard` | DashboardPage | Login-gated via LoginGate; tabs Overview/Products/Orders synced to `?tab=` (`overview` default, `products`, `orders`); fetches `/api/dashboard`, `/api/products`, `/api/orders` together; refresh after mutations. |
+| `/dashboard` | DashboardPage | Public (no login gate): anyone can view stats and manage products, orders, customers and settings. Tabs synced to `?tab=` (`overview` default, `products`, `orders`, `customers`, `settings`); fetches `/api/dashboard`, `/api/products`, `/api/orders`, `/api/customers` together; refresh after mutations. |
 | `*` | NotFoundPage | Friendly 404 with link home. |
 
 ## API routes
@@ -78,14 +78,14 @@ Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `dat
 - `GET /api/config` → `{ supabaseUrl, supabaseKey }` from server env (public; used by the SPA when `VITE_*` vars were missing at build time). Empty strings in SQLite demo mode.
 - `GET /api/products` → `{ products: Product[] }` (ordered by id).
 - `GET /api/products/:id` → `{ product }`; 400 invalid id, 404 missing.
-- `POST /api/products` → `201 { product }`.
-- `PUT /api/products/:id` → `{ product }`.
-- `DELETE /api/products/:id` → `204`; 404 missing.
-- `GET /api/orders` → `{ orders: Order[] }` newest first; optional `?email=` case-insensitive exact match; omitted/blank email returns all orders (used by dashboard).
-- `GET /api/orders/:id` → `{ order }`; 404 missing.
-- `POST /api/orders` → `201 { order }`; body `{ customer:{name,email}, address:{line1,line2?,city,state,postalCode,country,phone}, paymentMethod, items:[{productId,quantity}] }`; 400 validation, 404 missing product, 409 insufficient stock.
-- `PATCH /api/orders/:id/status` → `{ order }` with `{ status }`; 400 invalid status, 404 missing order, 409 disallowed transition.
-- `GET /api/dashboard` → `{ stats, salesByDay, lowStock, recentOrders, topProducts }`.
+- `POST /api/products` → `201 { product }` (public).
+- `PUT /api/products/:id` → `{ product }` (public).
+- `DELETE /api/products/:id` → `204`; 404 missing (public).
+- `GET /api/orders` → `{ orders: Order[] }` newest first; optional `?email=` case-insensitive exact match; omitted/blank email returns all orders (public, used by dashboard).
+- `GET /api/orders/:id` → `{ order }`; 404 missing (public).
+- `POST /api/orders` → `201 { order }`; still requires Supabase bearer token when Supabase auth is configured (storefront checkout gate kept); body `{ customer:{name,email}, address:{line1,line2?,city,state,postalCode,country,phone}, paymentMethod, items:[{productId,quantity}] }`; 400 validation, 404 missing product, 409 insufficient stock.
+- `PATCH /api/orders/:id/status` → `{ order }` with `{ status }` (public); 400 invalid status, 404 missing order, 409 disallowed transition.
+- `GET /api/dashboard` → `{ stats, salesByDay, lowStock, recentOrders, topProducts }` (public).
 - Errors use `{ error: string }`. Unknown `/api/*` → JSON 404.
 
 Product JSON: `{ id, name, description, category, imageUrl, costPrice, salePrice, quantity, createdAt, updatedAt }`. Validation: name 2–100, description 10–2000, category 2–50, costs 0–1,000,000 rounded to cents, quantity integer 0–1,000,000, imageUrl optional (`http(s)://…`, local `/images/...` without `..`, or `data:image/(png|jpeg|webp|gif);base64,...`; trimmed length ≤ 2,500,000 chars).
@@ -99,6 +99,7 @@ Dashboard JSON: `{ stats:{totalRevenue,totalProfit,totalOrders,pendingOrders,tot
 - Free shipping when subtotal ≥ `$75.00` (7500 cents), otherwise `$6.99` (699 cents); totals rounded to cents. Client displays matches server calculations.
 - `card`, `upi`, `netbanking` → `paymentStatus: 'paid'`; `cod` → `'pending'` (simulated).
 - Order creation runs in `BEGIN IMMEDIATE`: validates products/stock, merges duplicate productIds (validated payload), snapshots name/image/unit price/cost, decrements stock, inserts `placed` event; any failure rolls back stock and order writes.
+- Public seller dashboard (2027-01-01): `/dashboard` has no login gate; dashboard reads (dashboard/orders/customers) and dashboard writes (products, order status, settings save/reset) are public in both SQLite and Postgres APIs. `POST /api/orders` and storefront checkout/cart still require sign-in when Supabase auth is configured. `ADMIN_EMAILS` no longer restricts dashboard access.
 - Status transitions (`server/constants.js`): `placed → [processing, cancelled]`, `processing → [shipped, cancelled]`, `shipped → [out_for_delivery]`, `out_for_delivery → [delivered]`, `delivered → []`, `cancelled → []`. Each accepted change appends an event.
 - Cancelling a `paid` order sets `paymentStatus` to `refunded`; other statuses keep their payment status. **Stock is not restored on cancellation** (UI copy states this in the cancel confirmation).
 - Seed orders: 5 orders for `maya.chen@example.com` (delivered), `daniel.okafor@example.com` (shipped), `priya.sharma@example.com` (processing, COD), `lucas.meyer@example.com` (placed), `aisha.khan@example.com` (cancelled, refunded). Timestamps are relative to first seed time.
