@@ -2,6 +2,26 @@
 
 Last updated: 2027-01-01
 
+## Supabase "Invalid API key" incident (2027-01-01, after ADMIN_EMAILS added on Vercel)
+
+Report: creating an account on the deployed site shows Supabase "Invalid API key" after adding `ADMIN_EMAILS` and redeploying.
+
+Diagnosis (verified live, no secrets printed):
+- Live `/api/health` → `200 {status:'ok', auth:'supabase', database:'postgres'}` (server env is configured).
+- Live `/api/config` → `supabaseUrl` = `https://qpnhhwcjsprjschrbyyc.supabase.co` (same as local, correct project).
+- Live `/api/config` → `supabaseKey` starts with `sb_publishable_`, length **47**; local `.env` valid key length **46**.
+- Comparison (hash/prefix only): live key = local valid key + **one extra trailing character**.
+- Live key against `<url>/auth/v1/settings` → `401 {"message":"Invalid API key"}`.
+- Local `.env` key against same endpoint → `200`.
+- `ADMIN_EMAILS` is not read by any Supabase client config; it only filters dashboard admin emails. Not the cause.
+
+Vercel variables code actually reads:
+- Backend `server/supabase.js`: `SUPABASE_URL` (fallback `VITE_SUPABASE_URL`); `SUPABASE_PUBLISHABLE_KEY` (fallback `VITE_SUPABASE_PUBLISHABLE_KEY`, then `SUPABASE_ANON_KEY`).
+- Frontend `src/lib/supabase.js`: `VITE_SUPABASE_URL`; `VITE_SUPABASE_PUBLISHABLE_KEY` (fallback `VITE_SUPABASE_ANON_KEY`); otherwise runtime `GET /api/config` (served from backend env).
+- Expected key type: current `sb_publishable_...` publishable key (legacy anon key also works via fallback). Local project matches.
+
+Required user action (Vercel dashboard, cannot be done from repo): replace `SUPABASE_PUBLISHABLE_KEY` with the exact publishable key from Supabase (no trailing extra char); also sync `VITE_SUPABASE_PUBLISHABLE_KEY` if set (it is baked at build time). Confirm `SUPABASE_URL` / `VITE_SUPABASE_URL` stay `https://qpnhhwcjsprjschrbyyc.supabase.co`. Redeploy is required. Status: waiting for user to update Vercel env, then verify `/api/config` key passes `/auth/v1/settings`.
+
 ## Dashboard 401 incident (2027-01-01)
 
 Report: deployed storefront works, dashboard does not.
