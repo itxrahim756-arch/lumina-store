@@ -9,7 +9,7 @@ import {
   STATUS_TRANSITIONS,
 } from './constants.js';
 import { validateSettingsPatch, SETTING_KEYS } from './settings.js';
-import { applySupabaseSchema, createAuthMiddleware } from './supabase.js';
+import { applySupabaseSchema, createAuthMiddleware, getPublicSupabaseConfig } from './supabase.js';
 import { ApiError, isPlainObject, validateProduct } from './validation.js';
 
 const toCents = (amount) => Math.round((Number(amount) + Number.EPSILON) * 100);
@@ -505,6 +505,12 @@ export function createPgApp(pool, { supabase = null } = {}) {
         ...(hint ? { hint } : {}),
       });
     }
+  });
+
+  // Runtime browser config (public). Lets the SPA use Supabase Auth even when
+  // the VITE_* build-time variables were not set on the hosting provider.
+  app.get('/api/config', (req, res) => {
+    res.json(getPublicSupabaseConfig());
   });
 
   // Products

@@ -40,7 +40,7 @@
 | `npm run dev:server` / `npm run dev:client` | Run one side only. |
 | `npm run build` | Builds the SPA into `dist/` with Vite. |
 | `npm start` | Runs `node server/index.js`, serving API + built `dist/` on port 3001. Requires a prior build. |
-| `npm test` | Runs `node --test`; discovers tests under `server/test/` and `src/lib/*.test.js`. Expected: 38 pass, 0 fail. |
+| `npm test` | Runs `node --test`; discovers tests under `server/test/` and `src/lib/*.test.js`. Expected: 69 pass, 0 fail. |
 
 Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `data/store.db`) are read in `server/index.js`. The Vite proxy hard-codes `http://localhost:3001` in `vite.config.js`, so changing `PORT` for dev also requires updating `vite.config.js`.
 
@@ -75,6 +75,7 @@ Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `dat
 ## API routes
 
 - `GET /api/health` → `{ status: 'ok' }`.
+- `GET /api/config` → `{ supabaseUrl, supabaseKey }` from server env (public; used by the SPA when `VITE_*` vars were missing at build time). Empty strings in SQLite demo mode.
 - `GET /api/products` → `{ products: Product[] }` (ordered by id).
 - `GET /api/products/:id` → `{ product }`; 400 invalid id, 404 missing.
 - `POST /api/products` → `201 { product }`.

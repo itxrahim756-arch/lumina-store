@@ -1,6 +1,24 @@
 # CONTEXT — Lumina Order Tracker
 
-Last updated: 2026-12-31
+Last updated: 2027-01-01
+
+## Dashboard 401 incident (2027-01-01)
+
+Report: deployed storefront works, dashboard does not.
+
+Root cause (confirmed from the live bundle `https://lumina-store-bay.vercel.app/assets/index-BRp0B3sd.js`): the deployed client bundle contained no Supabase URL (`qpnhhwcjsprjschrbyyc` / `supabase.co` absent), so `isSupabaseConfigured` was false in the browser. Sign-in fell back to demo mode (name/email, no token), while the deployed API (`/api/health` → `auth: "supabase"`) required a Supabase bearer token for `/api/dashboard`, `/api/orders` and `/api/customers`, returning 401. The Vercel server env had Supabase configured; the build-time `VITE_*` vars were missing at bundle build time.
+
+Fix:
+- Added public `GET /api/config` (in `server/app.js` and `server/app-pg.js`) returning `{ supabaseUrl, supabaseKey }` from server env via `getPublicSupabaseConfig()` in `server/supabase.js`.
+- `src/lib/supabase.js` now fetches `/api/config` in `initSupabase()` when `VITE_*` env vars are absent; `src/main.jsx` awaits it before rendering.
+- Tests added: `server/test/health.test.js` (`/api/config`) and `src/lib/supabase.test.js` (runtime fallback + offline demo mode).
+
+Verification (2027-01-01):
+- `npm test` → 69 pass, 0 fail.
+- `npm run build` → exit 0.
+- Local pg handler with `.env` → `/api/config` 200 with the Supabase URL/key.
+- Build made with `.env` temporarily renamed (no `VITE_*` vars) served through `server/index.js` + Playwright: login modal shows Supabase password auth mode, `/api/config` returns the project URL, no page errors.
+- Deployed APIs verified: `/api/health` 200 `auth: supabase`, `/api/products` 200, `/api/settings` 200, dashboard/orders/customers 401 without bearer token.
 
 ## Deployment incident (2026-12-31)
 

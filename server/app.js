@@ -7,7 +7,7 @@ import { createDashboardRouter } from './routes/dashboard.js';
 import { createOrdersRouter } from './routes/orders.js';
 import { createProductsRouter } from './routes/products.js';
 import { createSettingsRouter } from './routes/settings.js';
-import { createAuthMiddleware } from './supabase.js';
+import { createAuthMiddleware, getPublicSupabaseConfig } from './supabase.js';
 import { ApiError } from './validation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -36,6 +36,9 @@ export function createApp(db, { serveStatic = true, supabase = null, pgPool = nu
       auth: supabase ? 'supabase' : 'demo',
       database: pgPool ? postgres : 'sqlite',
     });
+  });
+  app.get('/api/config', (req, res) => {
+    res.json(getPublicSupabaseConfig());
   });
   app.use('/api/products', createProductsRouter(db, { requireAdmin }));
   app.use('/api/orders', createOrdersRouter(db, { requireAuth, requireAdmin }));

@@ -24,6 +24,11 @@ export function getSupabaseConfig() {
   return { url, key, databaseUrl, adminEmails };
 }
 
+export function getPublicSupabaseConfig() {
+  const { url, key } = getSupabaseConfig();
+  return { supabaseUrl: url, supabaseKey: key };
+}
+
 export function createServerSupabaseClient() {
   const { url, key } = getSupabaseConfig();
   if (!url || !key) return null;
