@@ -14,7 +14,7 @@ const STATUS_FILTERS = [
   'cancelled',
 ];
 
-export default function OrdersTab({ orders, loading, onRefresh, onOpenOrder }) {
+export default function OrdersTab({ orders, loading, onRefresh, onOpenOrder, readOnly = false }) {
   const { toast } = useToast();
   const [statusFilter, setStatusFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -296,10 +296,10 @@ export default function OrdersTab({ orders, loading, onRefresh, onOpenOrder }) {
                           type="button"
                           onClick={() => onOpenOrder(order)}
                           className="inline-flex items-center gap-1.5 rounded-full bg-forest-900 px-4 py-2 text-xs font-bold text-cream-50 transition hover:bg-forest-800"
-                          aria-label={`Open order ${order.code}`}
+                          aria-label={`${readOnly ? 'View' : 'Open'} order ${order.code}`}
                         >
                           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          Manage
+                          {readOnly ? 'View' : 'Manage'}
                         </button>
                       </td>
                     </tr>
@@ -313,7 +313,9 @@ export default function OrdersTab({ orders, loading, onRefresh, onOpenOrder }) {
         {filtered.length > 0 && (
           <p className="border-t border-forest-900/8 px-6 py-3.5 text-[11px] font-medium text-forest-600">
             Showing {filtered.length} of {orders.length} {orders.length === 1 ? 'order' : 'orders'}.
-            Open an order to advance its status or cancel it.
+            {readOnly
+              ? ' Open an order to view its details. This is read-only demo data.'
+              : ' Open an order to advance its status or cancel it.'}
           </p>
         )}
       </section>

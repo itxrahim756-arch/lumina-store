@@ -41,7 +41,7 @@ const NEXT_ACTION_LABELS = {
 
 const CANCELLABLE = ['placed', 'processing'];
 
-export default function OrderDetailModal({ order, onClose, onUpdated }) {
+export default function OrderDetailModal({ order, onClose, onUpdated, readOnly = false }) {
   const { toast } = useToast();
   const [updating, setUpdating] = useState(null);
   const [error, setError] = useState('');
@@ -95,7 +95,7 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
           <div className="flex items-start justify-between gap-4 border-b border-forest-900/10 px-6 py-6 sm:px-8">
             <div>
               <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-clay-600">
-                Order details
+                {readOnly ? 'Demo order details · read only' : 'Order details'}
               </p>
               <div className="mt-1.5 flex flex-wrap items-center gap-3">
                 <h2
@@ -280,7 +280,22 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
             )}
 
             <div className="rounded-[1.5rem] border border-forest-900/8 bg-white/70 p-4 sm:p-5">
-              {order.status === 'delivered' ? (
+              {readOnly ? (
+                <div className="flex items-start gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sun-100 text-clay-700">
+                    <Info className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-forest-950">
+                      This is sample demo order data.
+                    </p>
+                    <p className="mt-0.5 text-xs leading-5 text-forest-600">
+                      Order statuses and customer details are fictional and read-only in the public
+                      demo. Sign in as an administrator to update real orders.
+                    </p>
+                  </div>
+                </div>
+              ) : order.status === 'delivered' ? (
                 <div className="flex items-start gap-3">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-forest-100 text-forest-700">
                     <PackageCheck className="h-5 w-5" aria-hidden="true" />
@@ -389,9 +404,9 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
 
             <p className="flex items-start gap-2 text-[11px] leading-5 text-forest-600">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              Orders can only move forward through the delivery steps, or be cancelled while they’re
-              still “Order placed” or “Processing”. This is a demo store — no real shipping or
-              payment happens.
+              {readOnly
+                ? 'This is a read-only sample order from the public demo — statuses cannot be changed here, and no real shipping or payment happens.'
+                : 'Orders can only move forward through the delivery steps, or be cancelled while they’re still “Order placed” or “Processing”. This is a demo store — no real shipping or payment happens.'}
             </p>
           </div>
         </div>

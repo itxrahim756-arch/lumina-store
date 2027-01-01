@@ -2,11 +2,13 @@
 
 ## Current status (2027-01-01)
 
-- Complete, working full-stack demo store named **Lumina**: public storefront, cart, demo/Supabase sign-in, simulated checkout, customer-scoped order tracking, and admin-protected seller dashboard.
-- Security hardening (2027-01-01): public-dashboard behavior was reverted. Dashboard/customers/orders-list/product mutations/order-status/settings writes require a verified admin; customers can only read their own orders; protected endpoints fail closed when auth is not configured. Storefront reads remain public.
+- Complete, working full-stack demo store named **Lumina**: public storefront, cart, demo/Supabase sign-in, simulated checkout, customer-scoped order tracking, a public read-only demo dashboard, and admin-protected real seller dashboard controls.
+- Public read-only demo dashboard (2027-01-01): `GET /api/demo/dashboard` is public in both SQLite (`server/app.js`, after static JSON setup) and Postgres/Vercel (`server/app-pg.js`, registered before the DB bootstrap middleware so it never queries Postgres) APIs and returns only synthetic data from `server/demo-dashboard.js` (`demo: true`, `DEMO-` orders, `@demo.lumina.example` customers, fictional addresses). `/dashboard` shows it to signed-out visitors and non-admin/local-profile users with a "Demo data · read only" banner; mutation controls and Settings are hidden. The dashboard view is keyed by signed-in identity (`dashboardIdentityKey`) so admin data is discarded immediately on any identity change, and loaded admin data is dropped before falling back to demo. "Admin sign in" is offered only when Supabase Auth is configured (`demoModeCopy`); local profiles see accurate copy instead. Demo Products uses the demo low-stock threshold. Signed-in admins still load real data and full controls via the existing admin APIs. No database rows are exposed by the demo endpoint.
+- Security hardening (2027-01-01): real dashboard/customers/orders-list/product mutations/order-status/settings writes require a verified admin; customers can only read their own orders; protected endpoints fail closed when auth is not configured. Storefront reads and the synthetic demo endpoint remain public. The earlier full-public-dashboard change was reverted and must not be restored.
 - Verified on this machine:
-  - `npm test` → **84 pass, 0 fail** (API integration tests including security regression tests for SQLite and Postgres wiring + cart/format helper tests).
+  - `npm test` → **95 pass, 0 fail** (API integration tests including public demo access/data-isolation/analytics tests, Postgres demo zero-query test, security regression tests for SQLite and Postgres wiring + cart/format/settings/dashboard-mode helper tests).
   - `npm run build` → Vite production build succeeds into `dist/`.
+  - Public demo browser smoke (Playwright-core + cached Chromium, ad hoc script in temp dir) against `npm start` production build on port 3105 with local Supabase auth configured and logged-out `/dashboard`: demo banner and "Public demo · read-only" label render, no Settings tab, no Add product/Edit/Delete or status action buttons, DEMO orders and `@demo.lumina.example` customers only, read-only demo order modal and read-only low-stock copy, Admin sign-in opens login modal, all four tabs have no horizontal overflow at 390px, 0 page/console errors, and `/api/demo/dashboard` returns 200 with 15 demo orders/7 demo products. Unauthenticated admin reads/writes (`/api/dashboard`, `/api/customers`, `/api/orders`, `/api/orders/1`, product POST/PUT/DELETE, order status PATCH, settings PUT/reset, and `POST /api/orders`) all returned 401 and product count stayed 7. (Admin UI path covered by existing admin API/security tests; not browser-tested with live Supabase credentials.)
   - `npm run dev` → Express API on 3001 and Vite dev server on 5173 start together; `/api/health`, storefront, Vite `/api` proxy, and SPA deep links respond.
   - `npm start` (after build) → Express serves the built SPA and API from port 3001, including deep links such as `/product/1`, `/orders/1`, `/dashboard`; unknown `/api/*` returns JSON 404.
   - Browser smoke run (Playwright-core + cached Chromium, ad hoc script kept in the temp dir, not in the repo) passed end-to-end **against the production build on `http://localhost:3001`** with a freshly seeded DB: browsing/search/filter, sign-in gating + pending cart action, cart drawer quantity controls, checkout validation + order placement (COD), orders list + tracking page, dashboard overview, product add with uploaded image, edit (switching to a `/images/...` URL), delete with confirm, advancing an order through every status, cancelling a card-paid order (refund), mobile layouts (390px) without horizontal overflow, and the 404 page. A follow-up mobile probe confirmed no document overflow on the dashboard Products/Orders tabs or inside the product/order modals, and that both modals scroll so their footer actions are reachable. Screenshots are local under git-ignored `screenshots/`.
@@ -16,7 +18,7 @@
 
 - Demo online shopping website with an attractive storefront and a single shared admin/seller dashboard.
 - Products have name, image, category, **cost price, sale price, quantity in stock, and description**.
-- Dashboard supports adding/editing/deleting products and viewing store information (sales, profit, orders, stock, chart, low stock, top products).
+- Dashboard supports adding/editing/deleting products and viewing store information (sales, profit, orders, stock, chart, low stock, top products) for admins, plus a public read-only demo with synthetic products/orders/customers/charts.
 - Local demo sign-in (when Supabase Auth env vars are absent) asks for name/email only and stores a `localStorage` profile (`lumina.user.v1`). **That fallback is not authentication.** When Supabase Auth is configured, sign-in is Supabase email/password and the server verifies bearer tokens. Never present the local fallback as security.
 - Shoppers can browse products, use a shopping cart (`localStorage` key `lumina.cart.v1`), and check out with a delivery address and a selectable payment method. Payments are simulated; there is no payment gateway and no card data is collected.
 - Placed orders get a numeric id, a derived order code (`ORD-0001`) and tracking number (`LUM000001`), and a trackable status timeline. Customers follow orders at `/orders` and `/orders/:id`; the dashboard advances statuses.
@@ -40,7 +42,7 @@
 | `npm run dev:server` / `npm run dev:client` | Run one side only. |
 | `npm run build` | Builds the SPA into `dist/` with Vite. |
 | `npm start` | Runs `node server/index.js`, serving API + built `dist/` on port 3001. Requires a prior build. |
-| `npm test` | Runs `node --test`; discovers tests under `server/test/` and `src/lib/*.test.js`. Expected: 84 pass, 0 fail. |
+| `npm test` | Runs `node --test`; discovers tests under `server/test/` and `src/lib/*.test.js`. Expected: 95 pass, 0 fail. |
 
 Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `data/store.db`) are read in `server/index.js`. The Vite proxy hard-codes `http://localhost:3001` in `vite.config.js`, so changing `PORT` for dev also requires updating `vite.config.js`.
 
@@ -53,12 +55,13 @@ Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `dat
 - Validation: `server/validation.js` (`validateProduct`, `validateImageUrl`, `ApiError`).
 - Orders: `server/routes/orders.js` + `server/orders-service.js` (`createOrder`, `listOrders`, `getOrder`, `updateOrderStatus`).
 - Dashboard aggregation: `server/routes/dashboard.js` (`getDashboard`).
+- Public demo data: `server/demo-dashboard.js` (`getDemoDashboard`), synthesized in memory and independent of either database; served at `GET /api/demo/dashboard` in `server/app.js` and `server/app-pg.js`.
 - Frontend entry: `src/main.jsx` → `src/App.jsx` (BrowserRouter; ToastProvider > AuthProvider > CartProvider; `ScrollManager` handles `/#shop` hash scrolling; Header/Footer hidden on `/dashboard`; global LoginModal and CartDrawer).
 - Helpers: `src/lib/api.js` (`api.get/post/put/patch/del`), `src/lib/cart.js` (tested reducer + pure helpers), `src/lib/format.js` (tested formatters/labels), `src/lib/hooks.js` (`useLockBodyScroll`, `useEscapeKey`).
 - Contexts: `src/context/AuthContext.jsx`, `CartContext.jsx`, `ToastContext.jsx`.
 - Pages: `src/pages/HomePage.jsx`, `ProductPage.jsx`, `CheckoutPage.jsx`, `OrdersPage.jsx`, `TrackingPage.jsx`, `DashboardPage.jsx`, `NotFoundPage.jsx`.
 - Shared components: `src/components/` (`Header`, `Footer`, `Logo`, `LoginModal`, `LoginGate`, `CartDrawer`, `ProductCard`, `ProductImage`, `QuantityStepper`, `StatusBadge`, `ToastStack`).
-- Dashboard components: `src/components/dashboard/` (`OverviewTab`, `ProductsTab`, `OrdersTab`, `ProductFormModal`, `OrderDetailModal`, `ConfirmDialog`).
+- Dashboard components: `src/components/dashboard/` (`OverviewTab`, `ProductsTab`, `OrdersTab`, `ProductFormModal`, `OrderDetailModal`, `ConfirmDialog`). `OverviewTab`, `ProductsTab`, `OrdersTab`, and `OrderDetailModal` accept `readOnly` to hide mutation controls and label demo orders.
 - Seed images: `public/images/seed/*.jpg`; favicon `public/favicon.svg`.
 
 ## Frontend routes
@@ -70,13 +73,14 @@ Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `dat
 | `/checkout` | CheckoutPage | Empty-cart state; login gate + auto-opens login modal if cart has items and user absent; contact/address/payment form (card, upi, netbanking, cod); server error displayed; clears cart and navigates to `/orders/:id?placed=1`. |
 | `/orders` | OrdersPage | Login-gated; fetches `/api/orders?email=` for the signed-in email; empty/error states. |
 | `/orders/:id` | TrackingPage | Login-gated: owner or admin only (server enforces); timeline (desktop horizontal, mobile vertical), event history, cancelled state, address/payment/items; `?placed=1` shows success banner when status is `placed`. |
-| `/dashboard` | DashboardPage | Login/admin-gated: signed-out visitors see LoginGate, non-admin accounts see an admin-access-required state (401/403 handled), admins get stats and management. Tabs synced to `?tab=` (`overview` default, `products`, `orders`, `customers`, `settings`); fetches `/api/dashboard`, `/api/products`, `/api/orders`, `/api/customers` together; refresh after mutations. |
+| `/dashboard` | DashboardPage | Public read-only demo by default: signed-out visitors and non-admin/local-profile users load `/api/demo/dashboard` and see a "Demo data · read only" banner, Overview/Products/Orders/Customers tabs without mutation controls, and no Settings tab. Signed-in admins load real data from `/api/dashboard`, `/api/products`, `/api/orders`, `/api/customers` and keep full management plus Settings. Tabs synced to `?tab=` (`overview` default, `products`, `orders`, `customers`, `settings`); refresh after mutations. |
 | `*` | NotFoundPage | Friendly 404 with link home. |
 
 ## API routes
 
 - `GET /api/health` → `{ status: 'ok' }`.
 - `GET /api/config` → `{ supabaseUrl, supabaseKey }` from server env (public; used by the SPA when `VITE_*` vars were missing at build time). Empty strings in SQLite demo mode.
+- `GET /api/demo/dashboard` → `{ demo:true, notice, generatedAt, dashboard, products, orders, customers, settings }` (public, read-only). Synthetic data only; same shapes as real dashboard/products/orders/customers for UI reuse. Never queries the database.
 - `GET /api/products` → `{ products: Product[] }` (ordered by id).
 - `GET /api/products/:id` → `{ product }`; 400 invalid id, 404 missing.
 - `POST /api/products` → `201 { product }` (admin).
@@ -102,7 +106,7 @@ Dashboard JSON: `{ stats:{totalRevenue,totalProfit,totalOrders,pendingOrders,tot
 - Free shipping when subtotal ≥ `$75.00` (7500 cents), otherwise `$6.99` (699 cents); totals rounded to cents. Client displays matches server calculations.
 - `card`, `upi`, `netbanking` → `paymentStatus: 'paid'`; `cod` → `'pending'` (simulated).
 - Order creation runs in `BEGIN IMMEDIATE`: validates products/stock, merges duplicate productIds (validated payload), snapshots name/image/unit price/cost, decrements stock, inserts `placed` event; any failure rolls back stock and order writes.
-- Admin-protected dashboard (2027-01-01, supersedes the earlier public-dashboard change): `/dashboard` requires sign-in and the admin APIs (`/api/dashboard`, `/api/customers`, `GET /api/orders`, product POST/PUT/DELETE, `PATCH /api/orders/:id/status`, `PUT /api/settings`, `POST /api/settings/reset`) require a verified Supabase admin in both SQLite and Postgres APIs. Admin grants come from trusted `app_metadata.role`/`app_metadata.roles` or confirmed emails in `ADMIN_EMAILS` (empty list grants no one). Customers may only read their own orders. Public storefront reads (`GET /api/products*`, `GET /api/settings`, health/config) stay open. `POST /api/orders` and storefront checkout/cart still require sign-in when Supabase auth is configured. Protected endpoints return `503` when auth is not configured.
+- Public demo + admin-protected dashboard (2027-01-01): `/dashboard` is publicly viewable in read-only demo mode using only synthetic `GET /api/demo/dashboard` data. The real admin APIs (`/api/dashboard`, `/api/customers`, `GET /api/orders`, product POST/PUT/DELETE, `PATCH /api/orders/:id/status`, `PUT /api/settings`, `POST /api/settings/reset`) still require a verified Supabase admin in both SQLite and Postgres APIs. Admin grants come from trusted `app_metadata.role`/`app_metadata.roles` or confirmed emails in `ADMIN_EMAILS` (empty list grants no one). Customers may only read their own orders. Public storefront reads (`GET /api/products*`, `GET /api/settings`, health/config) and the synthetic demo endpoint stay open. `POST /api/orders` and storefront checkout/cart still require sign-in when Supabase auth is configured. Protected endpoints return `503` when auth is not configured.
 - Status transitions (`server/constants.js`): `placed → [processing, cancelled]`, `processing → [shipped, cancelled]`, `shipped → [out_for_delivery]`, `out_for_delivery → [delivered]`, `delivered → []`, `cancelled → []`. Each accepted change appends an event.
 - Cancelling a `paid` order sets `paymentStatus` to `refunded`; other statuses keep their payment status. **Stock is not restored on cancellation** (UI copy states this in the cancel confirmation).
 - Seed orders: 5 orders for `maya.chen@example.com` (delivered), `daniel.okafor@example.com` (shipped), `priya.sharma@example.com` (processing, COD), `lucas.meyer@example.com` (placed), `aisha.khan@example.com` (cancelled, refunded). Timestamps are relative to first seed time.

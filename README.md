@@ -2,7 +2,7 @@
 
 Lumina is a complete, full-stack **demo** shopping website: a warm, editorial storefront for shoppers, a seller dashboard for running the store, a persistent cart, a simulated checkout, and a visual order-tracking timeline.
 
-> **Demo only.** By default local sign-in collects a name and email stored in this browser's `localStorage`. When Supabase Auth env vars are configured (as on the Vercel deployment), storefront sign-in uses Supabase email/password auth. The storefront stays public, while the seller dashboard, customer data and administrative APIs require a verified admin account (see [Admin access](#admin-access)). Checkout and payments are simulated; no card numbers are collected and no money moves.
+> **Demo only.** By default local sign-in collects a name and email stored in this browser's `localStorage`. When Supabase Auth env vars are configured (as on the Vercel deployment), storefront sign-in uses Supabase email/password auth. The storefront, and a clearly labeled **read-only demo dashboard** built from synthetic data, are public. Real customer data and all administrative actions (product edits, order updates, settings) require a verified admin account (see [Admin access](#admin-access)). Checkout and payments are simulated; no card numbers are collected and no money moves.
 
 ---
 
@@ -68,21 +68,22 @@ The dashboard lists every order in the store to admin accounts. Seeded products:
 
 - Editorial home page with hero, spotlight panel, search, category filters, sorting, product grid with low-stock / sold-out badges, loading and error states, and empty states.
 - Product detail page with stock state, quantity stepper, add to cart, buy-it-now, and related products.
-- Login modal for shopper actions (add to cart, checkout) that need a profile; the seller dashboard requires a signed-in administrator. When Supabase auth is configured, storefront sign-in uses email and password.
+- Login modal for shopper actions (add to cart, checkout) that need a profile. When Supabase auth is configured, storefront sign-in uses email and password.
 - Cart drawer persisted in `localStorage` (`lumina.cart.v1`), with quantities capped at current stock.
 - Checkout with contact details, delivery address, payment-method choices, an order summary, client-side validation, and server-side validation errors surfaced in the UI.
 - Orders list and order-tracking page with a responsive horizontal (desktop) / vertical (mobile) timeline, event history, cancelled-order state, and post-checkout confirmation banner.
 
 **Seller dashboard**
 
-- Requires a verified administrator account. Signed-out visitors and normal customers see an access gate or "admin access required" message; tabs are deep-linkable (`?tab=products`, `?tab=orders`, `?tab=customers`, `?tab=settings`). All dashboard actions (product add/edit/delete, order status changes, settings save/reset) are enforced as admin-only by the API.
+- **Public read-only demo:** anyone can open `/dashboard` without signing in. Visitors (and signed-in non-admin customers) see a prominent "Demo data · read only" banner and synthetic products, orders (`DEMO-…`), customers (`@demo.lumina.example`) and charts from `GET /api/demo/dashboard`. Demo orders open in a read-only detail view; add/edit/delete, order status changes and the Settings tab are unavailable. No real database records are shown. Tabs remain deep-linkable (`?tab=products`, `?tab=orders`, `?tab=customers`); `?tab=settings` is admin-only.
+- **Admin mode:** sign in with a verified administrator account to load live store data and management controls, including the Settings tab. All dashboard actions (product add/edit/delete, order status changes, settings save/reset) are enforced as admin-only by the API.
 - **Overview:** revenue, gross profit, orders, pending orders, average order value, units sold, product count, low-stock count, recent 7-day revenue/profit chart, low-stock alert list, top products by units sold, and the five most recent orders.
 - **Products:** searchable/category-filterable table with cost price, sale price, per-unit margin, stock badge, live storefront preview in the form, add/edit modal (image URL, local `/images/...` path, or image upload up to 1.8 MB previewed immediately), and delete confirmation. Cost price is never shown on the storefront.
 - **Orders:** status filter chips with counts, search by order code / customer / tracking number, order detail modal with full items, customer, address, payment summary and timeline, an action to advance to the next status, and a two-step cancel flow with the appropriate refund note.
 
 **Demo constraints, stated plainly**
 
-- **Access control:** the storefront (product list/detail and public store settings) is public. The seller dashboard, customer directory, order management, product mutations, settings writes and order status updates require an admin token; customers can only read their own orders (`GET /api/orders?email=<own email>` and `GET /api/orders/:id`). Storefront checkout (`POST /api/orders`) still requires sign-in when Supabase auth is configured. Administrative endpoints fail closed (`503`) when no auth provider is configured, and normal customers receive `403`. See [Admin access](#admin-access).
+- **Access control:** the storefront (product list/detail and public store settings) and the synthetic read-only demo dashboard (`GET /api/demo/dashboard`) are public. Real dashboard data, the customer directory, order management, product mutations, settings writes and order status updates require an admin token; customers can only read their own orders (`GET /api/orders?email=<own email>` and `GET /api/orders/:id`). Storefront checkout (`POST /api/orders`) still requires sign-in when Supabase auth is configured. Administrative endpoints fail closed (`503`) when no auth provider is configured, and normal customers receive `403`. See [Admin access](#admin-access).
 - Payments are simulated statuses. Card/UPI/net banking orders are marked `paid`; cash on delivery stays `pending`. No payment gateway or card data is involved.
 - Cancelling an order while it is `placed` or `processing` marks the payment as `refunded` (if it was paid) and leaves its items out of dashboard performance metrics. **Stock is not returned automatically** when an order is cancelled — restock the product manually if needed.
 - There is no tax calculation, multi-currency support, email delivery, or real shipping integration.
@@ -128,6 +129,7 @@ server/
   app.js                createApp(db, { serveStatic }) wiring, API 404s, error handling, SPA fallback
   db.js                 openDatabase(): creates folder, schema, enables WAL/foreign keys, seeds when empty
   seed.js               7 seeded products + 5 seeded orders (only when products table is empty)
+  demo-dashboard.js     Synthetic public demo dashboard payload (never reads the database)
   constants.js          statuses, allowed transitions, payment methods, shipping thresholds, categories
   validation.js         ApiError + product validation + image URL rules
   orders-service.js     order validation, creation transaction, status transitions, serialization
@@ -167,12 +169,13 @@ All responses are JSON. Errors use `{ "error": "message" }` with status `400` (v
 | --- | --- | --- |
 | `GET` | `/api/health` | Returns `{ "status": "ok" }`. |
 | `GET` | `/api/config` | Public runtime Supabase browser config `{ supabaseUrl, supabaseKey }`. |
+| `GET` | `/api/demo/dashboard` | Public read-only demo payload `{ demo: true, notice, generatedAt, dashboard, products, orders, customers, settings }`. Synthetic data only — never queries the database or reads real orders, customers or products. |
 | `GET` | `/api/products` | List all products, ordered by id. |
 | `GET` | `/api/products/:id` | Get one product. |
 | `POST` | `/api/products` | Create a product (`201`, **admin**). Requires `name` 2–100 chars, `description` 10–2000 chars, `category` 2–50 chars, `costPrice` 0–1,000,000, `salePrice` 0–1,000,000, integer `quantity` 0–1,000,000, optional `imageUrl`. |
 | `PUT` | `/api/products/:id` | Replace a product's editable fields with the same validation (**admin**). |
 | `DELETE` | `/api/products/:id` | Delete a product (`204`, **admin**). Existing order items keep their own snapshots. |
-| `GET` | `/api/orders` | List orders newest first. Requires sign-in. Admins see all orders; normal customers must pass their own email as `?email=` and only see their own orders. |
+| `GET` | `/api/orders` | List orders newest first (**admin** for all orders). Normal customers must pass their own email as `?email=` and only see their own orders. |
 | `GET` | `/api/orders/:id` | Get one order with items and events. Requires sign-in; allowed for an admin or the customer whose email placed the order. |
 | `POST` | `/api/orders` | Place an order (`201`). Requires a Supabase bearer token when Supabase auth is configured (storefront checkout sign-in). Body: `customer {name, email}`, `address {line1, line2?, city, state, postalCode, country, phone}`, `paymentMethod` (`card` \| `upi` \| `netbanking` \| `cod`), `items: [{productId, quantity}]`. |
 | `PATCH` | `/api/orders/:id/status` | Move an order forward with `{ "status": "..." }` (**admin**). |
@@ -266,6 +269,8 @@ Cost prices are intentionally not included in order responses or any storefront 
 
 `salesByDay` always covers the last seven UTC days (oldest first, zero-filled). Only order dates within that window contribute to the chart, while headline totals cover all non-cancelled orders. The seeded baseline figures above are for a freshly seeded database; they are illustrative because sample order timestamps are relative to first seed time.
 
+`GET /api/demo/dashboard` returns the same `dashboard`, `products`, `orders` and `customers` shapes, synthesized in memory with `demo: true` and a `notice`. Demo orders use `DEMO-0001`-style codes, `DEMO0000001` tracking numbers, `@demo.lumina.example` emails and fictional addresses; they never include real database rows.
+
 ---
 
 ## Business rules
@@ -331,18 +336,18 @@ The repo is set up to deploy on Vercel with Supabase for Auth and Postgres in pr
 | `SUPABASE_PUBLISHABLE_KEY` | Supabase publishable (anon) key used by the API. |
 | `VITE_SUPABASE_URL` | Same project URL, baked into the browser build. |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Same publishable key, baked into the browser build. |
-| `ADMIN_EMAILS` | Comma-separated, case-insensitive list of **verified** Supabase account emails allowed to use the dashboard and admin APIs. Without an admin grant (this variable or `app_metadata.role = "admin"`), dashboard access is denied. |
+| `ADMIN_EMAILS` | Comma-separated, case-insensitive list of **verified** Supabase account emails allowed to use the live admin dashboard and admin APIs. Without an admin grant (this variable or `app_metadata.role = "admin"`), live admin data and management are denied (the public read-only demo remains available). |
 
 ### Admin access
 
-Dashboard and admin APIs verify the Supabase bearer token on every request and then require an admin grant:
+Real dashboard data and all admin APIs verify the Supabase bearer token on every request and then require an admin grant (the public `/dashboard` demo page and `GET /api/demo/dashboard` use synthetic data only and require no token):
 
 - `app_metadata.role = "admin"` on the Supabase user (trusted: `app_metadata` can only be changed with the service-role key, never by the user), **or**
 - the user's **confirmed** email (`email_confirmed_at` set) is listed in the server-only `ADMIN_EMAILS` environment variable.
 
 Normal customer accounts receive `403 Admin access required`. Signed-out requests receive `401`. If Supabase auth is not configured, protected endpoints return `503` (fail closed). Never use `user_metadata` for admin roles because users can edit it themselves.
 
-Admin accounts are created in Supabase Auth, then granted admin access with either a verified `ADMIN_EMAILS` match or `app_metadata.role = "admin"`. In local development with the SQLite server, configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env` if you want to open the dashboard or customer order history; without Supabase Auth, those protected endpoints stay closed (`503`) even though the public storefront still loads.
+Admin accounts are created in Supabase Auth, then granted admin access with either a verified `ADMIN_EMAILS` match or `app_metadata.role = "admin"`. In local development with the SQLite server, configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env` if you want to load the live admin dashboard or customer order history; without Supabase Auth, the public storefront and read-only demo dashboard still load, while those protected endpoints stay closed (`503`).
 
 **Password characters in `DATABASE_URL`:** percent-encode the database password before putting it in the URL. For example, `p@ss/word` must be written as `p%40ss%2Fword`. The URL shape is:
 
