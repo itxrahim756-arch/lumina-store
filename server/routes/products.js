@@ -23,9 +23,7 @@ function parseId(raw) {
   return id;
 }
 
-const noop = (req, res, next) => next();
-
-export function createProductsRouter(db, { requireAdmin = noop } = {}) {
+export function createProductsRouter(db) {
   const router = Router();
 
   const getRow = (id) => db.prepare('SELECT * FROM products WHERE id = ?').get(id);
@@ -46,7 +44,7 @@ export function createProductsRouter(db, { requireAdmin = noop } = {}) {
     res.json({ product: serializeProduct(row) });
   });
 
-  router.post('/', requireAdmin, (req, res) => {
+  router.post('/', (req, res) => {
     const result = validateProduct(req.body);
     if (!result.ok) throw new ApiError(400, result.error);
 
@@ -65,7 +63,7 @@ export function createProductsRouter(db, { requireAdmin = noop } = {}) {
     res.status(201).json({ product: serializeProduct(row) });
   });
 
-  router.put('/:id', requireAdmin, (req, res) => {
+  router.put('/:id', (req, res) => {
     const id = parseId(req.params.id);
     requireProduct(id);
 
@@ -85,7 +83,7 @@ export function createProductsRouter(db, { requireAdmin = noop } = {}) {
     res.json({ product: serializeProduct(requireProduct(id)) });
   });
 
-  router.delete('/:id', requireAdmin, (req, res) => {
+  router.delete('/:id', (req, res) => {
     const id = parseId(req.params.id);
     const result = db.prepare('DELETE FROM products WHERE id = ?').run(id);
     if (result.changes === 0) throw new ApiError(404, 'Product not found');

@@ -19,7 +19,6 @@ export function createApp(db, { serveStatic = true, supabase = null, pgPool = nu
   app.use(express.json({ limit: '6mb' }));
 
   const requireAuth = createAuthMiddleware(supabase);
-  const requireAdmin = createAuthMiddleware(supabase, { requireAdmin: true });
 
   app.get('/api/health', async (req, res) => {
     let postgres = 'not_configured';
@@ -40,11 +39,11 @@ export function createApp(db, { serveStatic = true, supabase = null, pgPool = nu
   app.get('/api/config', (req, res) => {
     res.json(getPublicSupabaseConfig());
   });
-  app.use('/api/products', createProductsRouter(db, { requireAdmin }));
-  app.use('/api/orders', createOrdersRouter(db, { requireAuth, requireAdmin }));
-  app.use('/api/dashboard', requireAdmin, createDashboardRouter(db));
-  app.use('/api/customers', requireAdmin, createCustomersRouter(db));
-  app.use('/api/settings', createSettingsRouter(db, { requireAdmin }));
+  app.use('/api/products', createProductsRouter(db));
+  app.use('/api/orders', createOrdersRouter(db, { requireAuth }));
+  app.use('/api/dashboard', createDashboardRouter(db));
+  app.use('/api/customers', createCustomersRouter(db));
+  app.use('/api/settings', createSettingsRouter(db));
 
   if (serveStatic && fs.existsSync(path.join(distDir, 'index.html'))) {
     app.use(express.static(distDir));
