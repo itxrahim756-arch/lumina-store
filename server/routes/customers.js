@@ -83,10 +83,12 @@ export function listCustomers(db) {
   };
 }
 
-export function createCustomersRouter(db) {
+const noop = (req, res, next) => next();
+
+export function createCustomersRouter(db, { requireAdmin = noop } = {}) {
   const router = Router();
 
-  router.get('/', (req, res) => {
+  router.get('/', requireAdmin, (req, res) => {
     res.json(listCustomers(db));
   });
 

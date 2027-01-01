@@ -12,9 +12,12 @@ import {
   Truck,
   XCircle,
 } from 'lucide-react';
+import LoginGate from '../components/LoginGate.jsx';
 import ProductImage from '../components/ProductImage.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { api } from '../lib/api.js';
+import { isSupabaseConfigured } from '../lib/supabase.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import {
   formatDate,
   formatMoney,
@@ -50,6 +53,7 @@ function TimelineCircle({ step, index, currentIndex, cancelled, size = 'lg' }) {
 
 export default function TrackingPage() {
   const { id } = useParams();
+  const { user, authReady } = useAuth();
   const [searchParams] = useSearchParams();
   const justPlaced = searchParams.get('placed') === '1';
 
@@ -59,6 +63,13 @@ export default function TrackingPage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    if (!authReady) return undefined;
+    if (!user) {
+      setOrder(null);
+      setStatus('idle');
+      setError('');
+      return undefined;
+    }
     let cancelled = false;
     setStatus('loading');
     setError('');
@@ -78,9 +89,24 @@ export default function TrackingPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, reloadKey]);
+  }, [id, reloadKey, user, authReady]);
 
-  if (status === 'loading') {
+  if (authReady && !user) {
+    return (
+      <LoginGate
+        eyebrow="Order tracking"
+        title="Sign in to view this order."
+        description="Order details are private to the account that placed them. Sign in with the email you used at checkout to follow its progress."
+        note={
+          isSupabaseConfigured
+            ? 'Only the account that placed the order (or an administrator) can view it.'
+            : 'Order tracking requires Supabase Auth to be configured on the server.'
+        }
+      />
+    );
+  }
+
+  if (!authReady || status === 'loading' || status === 'idle') {
     return (
       <div className="mx-auto max-w-6xl animate-pulse px-4 py-10 sm:px-6 lg:px-8">
         <div className="h-4 w-28 rounded-full bg-forest-100" />

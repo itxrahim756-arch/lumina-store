@@ -57,14 +57,53 @@ export async function applySupabaseSchema(pool) {
 }
 
 /**
- * Verifies a Supabase Auth bearer JWT when Supabase Auth is enabled.
- * If `requireAdmin` is true and `ADMIN_EMAILS` is configured, restricts access
- * to those emails (case-insensitive).
+ * An admin is either:
+ *  - a user whose trusted Supabase `app_metadata.role` is `admin` (set with
+ *    the service-role key, never editable by the user), or
+ *  - a user with a verified email address listed in the server-only
+ *    `ADMIN_EMAILS` environment variable (case-insensitive, comma-separated).
+ *
+ * Any other user is not an admin. When neither source grants admin access the
+ * request is denied.
  */
-export function createAuthMiddleware(supabase, { requireAdmin = false } = {}) {
+export function isAdminUser(user) {
+  if (!user) return false;
+  const role =
+    typeof user.app_metadata?.role === 'string'
+      ? user.app_metadata.role.trim().toLowerCase()
+      : '';
+  if (role === 'admin') return true;
+  const roles = Array.isArray(user.app_metadata?.roles) ? user.app_metadata.roles : [];
+  if (roles.some((item) => typeof item === 'string' && item.trim().toLowerCase() === 'admin')) {
+    return true;
+  }
+  const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+  if (!email) return false;
+  // Only trust an allowlisted email when Supabase marks the address verified.
+  if (!user.email_confirmed_at && !user.confirmed_at) return false;
   const { adminEmails } = getSupabaseConfig();
+  return adminEmails.includes(email);
+}
+
+/**
+ * Verifies a Supabase Auth bearer JWT when Supabase Auth is enabled.
+ *
+ * - `requireAdmin`: requires a valid token belonging to an admin.
+ * - `failClosed`: reject requests when no auth provider is configured. Used for
+ *   customer/admin endpoints; the storefront order-placement route keeps the
+ *   legacy demo behavior when auth is not configured.
+ */
+export function createAuthMiddleware(supabase, { requireAdmin = false, failClosed = false } = {}) {
+  const enforce = requireAdmin || failClosed;
   return async (req, res, next) => {
-    if (!supabase) return next();
+    if (!supabase) {
+      if (enforce) {
+        return next(
+          new ApiError(503, 'Authentication is not configured. Admin access is unavailable.')
+        );
+      }
+      return next();
+    }
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     if (!token) {
@@ -76,11 +115,8 @@ export function createAuthMiddleware(supabase, { requireAdmin = false } = {}) {
         return next(new ApiError(401, 'Your session has expired. Please sign in again.'));
       }
       req.user = data.user;
-      if (requireAdmin && adminEmails.length > 0) {
-        const email = (data.user.email || '').toLowerCase();
-        if (!adminEmails.includes(email)) {
-          return next(new ApiError(403, 'Admin access required for this action.'));
-        }
+      if (requireAdmin && !isAdminUser(data.user)) {
+        return next(new ApiError(403, 'Admin access required for this action.'));
       }
       return next();
     } catch {

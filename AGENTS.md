@@ -1,11 +1,11 @@
 # Online Store / Order Tracker — Project Guide
 
-## Current status (2026-12-30)
+## Current status (2027-01-01)
 
-- Complete, working full-stack demo store named **Lumina**: storefront, cart, demo sign-in, simulated checkout, order tracking, and seller dashboard.
-- Git repository on branch `feature/lumina-online-store` (work is not merged into `main` yet). `main` has the plan/spec and seed images.
+- Complete, working full-stack demo store named **Lumina**: public storefront, cart, demo/Supabase sign-in, simulated checkout, customer-scoped order tracking, and admin-protected seller dashboard.
+- Security hardening (2027-01-01): public-dashboard behavior was reverted. Dashboard/customers/orders-list/product mutations/order-status/settings writes require a verified admin; customers can only read their own orders; protected endpoints fail closed when auth is not configured. Storefront reads remain public.
 - Verified on this machine:
-  - `npm test` → **38 pass, 0 fail** (API integration tests + cart/format helper tests; all use in-memory SQLite).
+  - `npm test` → **84 pass, 0 fail** (API integration tests including security regression tests for SQLite and Postgres wiring + cart/format helper tests).
   - `npm run build` → Vite production build succeeds into `dist/`.
   - `npm run dev` → Express API on 3001 and Vite dev server on 5173 start together; `/api/health`, storefront, Vite `/api` proxy, and SPA deep links respond.
   - `npm start` (after build) → Express serves the built SPA and API from port 3001, including deep links such as `/product/1`, `/orders/1`, `/dashboard`; unknown `/api/*` returns JSON 404.
@@ -17,7 +17,7 @@
 - Demo online shopping website with an attractive storefront and a single shared admin/seller dashboard.
 - Products have name, image, category, **cost price, sale price, quantity in stock, and description**.
 - Dashboard supports adding/editing/deleting products and viewing store information (sales, profit, orders, stock, chart, low stock, top products).
-- Sign-in asks for name/email only. **No passwords and no real authentication** — it is a demo profile stored in `localStorage` (`lumina.user.v1`). Never present it as security.
+- Local demo sign-in (when Supabase Auth env vars are absent) asks for name/email only and stores a `localStorage` profile (`lumina.user.v1`). **That fallback is not authentication.** When Supabase Auth is configured, sign-in is Supabase email/password and the server verifies bearer tokens. Never present the local fallback as security.
 - Shoppers can browse products, use a shopping cart (`localStorage` key `lumina.cart.v1`), and check out with a delivery address and a selectable payment method. Payments are simulated; there is no payment gateway and no card data is collected.
 - Placed orders get a numeric id, a derived order code (`ORD-0001`) and tracking number (`LUM000001`), and a trackable status timeline. Customers follow orders at `/orders` and `/orders/:id`; the dashboard advances statuses.
 - Frontend and backend start together with `npm run dev`.
@@ -40,14 +40,15 @@
 | `npm run dev:server` / `npm run dev:client` | Run one side only. |
 | `npm run build` | Builds the SPA into `dist/` with Vite. |
 | `npm start` | Runs `node server/index.js`, serving API + built `dist/` on port 3001. Requires a prior build. |
-| `npm test` | Runs `node --test`; discovers tests under `server/test/` and `src/lib/*.test.js`. Expected: 76 pass, 0 fail. |
+| `npm test` | Runs `node --test`; discovers tests under `server/test/` and `src/lib/*.test.js`. Expected: 84 pass, 0 fail. |
 
 Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `data/store.db`) are read in `server/index.js`. The Vite proxy hard-codes `http://localhost:3001` in `vite.config.js`, so changing `PORT` for dev also requires updating `vite.config.js`.
 
 ## Entry points and file map
 
 - API entry: `server/index.js` → `openDatabase(DATABASE_PATH)` then `createApp(db)`.
-- App factory: `server/app.js` (`createApp(db, { serveStatic = true })`): JSON body limit `6mb`, health route, routers, static `dist/` + SPA fallback for GET requests that don't start with `/api`, JSON 404 for unknown `/api/*`, and centralized error handling (`ApiError`, `entity.too.large` → 413, malformed JSON → 400, otherwise 500).
+- App factory: `server/app.js` (`createApp(db, { serveStatic = true, supabase = null, pgPool = null })`): JSON body limit `6mb`, health route, routers, static `dist/` + SPA fallback for GET requests that don't start with `/api`, JSON 404 for unknown `/api/*`, and centralized error handling (`ApiError`, `entity.too.large` → 413, malformed JSON → 400, otherwise 500).
+- Auth: `server/supabase.js` (`createAuthMiddleware`, `isAdminUser`). Admin = verified Supabase bearer user with `app_metadata.role === 'admin'`/`app_metadata.roles` containing `admin`, or a confirmed email in `ADMIN_EMAILS`; never `user_metadata`. Protected routes fail closed (`503`) when no Supabase client is configured.
 - DB/schema/seed: `server/db.js` (`openDatabase`, `DEFAULT_DB_PATH`), `server/seed.js` (`seedDatabase`), `server/constants.js`.
 - Validation: `server/validation.js` (`validateProduct`, `validateImageUrl`, `ApiError`).
 - Orders: `server/routes/orders.js` + `server/orders-service.js` (`createOrder`, `listOrders`, `getOrder`, `updateOrderStatus`).
@@ -67,9 +68,9 @@ Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `dat
 | `/` | HomePage | Hero, spotlight, shop grid (`#shop`) with search, category filter, sort (`featured`, `price-asc`, `price-desc`, `name`). Add-to-cart is login-gated via pending action. |
 | `/product/:id` | ProductPage | Stock state, quantity stepper (max stock, capped 99), add to cart, buy-it-now, related products, not-found/error states. |
 | `/checkout` | CheckoutPage | Empty-cart state; login gate + auto-opens login modal if cart has items and user absent; contact/address/payment form (card, upi, netbanking, cod); server error displayed; clears cart and navigates to `/orders/:id?placed=1`. |
-| `/orders` | OrdersPage | Login-gated; fetches `/api/orders?email=` for the demo profile email; empty/error states. |
-| `/orders/:id` | TrackingPage | Public link (no login needed); timeline (desktop horizontal, mobile vertical), event history, cancelled state, address/payment/items; `?placed=1` shows success banner when status is `placed`. |
-| `/dashboard` | DashboardPage | Public (no login gate): anyone can view stats and manage products, orders, customers and settings. Tabs synced to `?tab=` (`overview` default, `products`, `orders`, `customers`, `settings`); fetches `/api/dashboard`, `/api/products`, `/api/orders`, `/api/customers` together; refresh after mutations. |
+| `/orders` | OrdersPage | Login-gated; fetches `/api/orders?email=` for the signed-in email; empty/error states. |
+| `/orders/:id` | TrackingPage | Login-gated: owner or admin only (server enforces); timeline (desktop horizontal, mobile vertical), event history, cancelled state, address/payment/items; `?placed=1` shows success banner when status is `placed`. |
+| `/dashboard` | DashboardPage | Login/admin-gated: signed-out visitors see LoginGate, non-admin accounts see an admin-access-required state (401/403 handled), admins get stats and management. Tabs synced to `?tab=` (`overview` default, `products`, `orders`, `customers`, `settings`); fetches `/api/dashboard`, `/api/products`, `/api/orders`, `/api/customers` together; refresh after mutations. |
 | `*` | NotFoundPage | Friendly 404 with link home. |
 
 ## API routes
@@ -78,15 +79,17 @@ Environment variables: `PORT` (default `3001`) and `DATABASE_PATH` (default `dat
 - `GET /api/config` → `{ supabaseUrl, supabaseKey }` from server env (public; used by the SPA when `VITE_*` vars were missing at build time). Empty strings in SQLite demo mode.
 - `GET /api/products` → `{ products: Product[] }` (ordered by id).
 - `GET /api/products/:id` → `{ product }`; 400 invalid id, 404 missing.
-- `POST /api/products` → `201 { product }` (public).
-- `PUT /api/products/:id` → `{ product }` (public).
-- `DELETE /api/products/:id` → `204`; 404 missing (public).
-- `GET /api/orders` → `{ orders: Order[] }` newest first; optional `?email=` case-insensitive exact match; omitted/blank email returns all orders (public, used by dashboard).
-- `GET /api/orders/:id` → `{ order }`; 404 missing (public).
+- `POST /api/products` → `201 { product }` (admin).
+- `PUT /api/products/:id` → `{ product }` (admin).
+- `DELETE /api/products/:id` → `204`; 404 missing (admin).
+- `GET /api/orders` → `{ orders: Order[] }` newest first; requires sign-in. Admin may omit `?email=` to get all orders; a normal customer must pass their own email (`403` otherwise).
+- `GET /api/orders/:id` → `{ order }`; requires sign-in; owner or admin only (`403` for other customers), 404 missing.
 - `POST /api/orders` → `201 { order }`; still requires Supabase bearer token when Supabase auth is configured (storefront checkout gate kept); body `{ customer:{name,email}, address:{line1,line2?,city,state,postalCode,country,phone}, paymentMethod, items:[{productId,quantity}] }`; 400 validation, 404 missing product, 409 insufficient stock.
-- `PATCH /api/orders/:id/status` → `{ order }` with `{ status }` (public); 400 invalid status, 404 missing order, 409 disallowed transition.
-- `GET /api/dashboard` → `{ stats, salesByDay, lowStock, recentOrders, topProducts }` (public).
-- Errors use `{ error: string }`. Unknown `/api/*` → JSON 404.
+- `PATCH /api/orders/:id/status` → `{ order }` with `{ status }` (admin); 400 invalid status, 404 missing order, 409 disallowed transition.
+- `GET /api/dashboard` → `{ stats, salesByDay, lowStock, recentOrders, topProducts }` (admin).
+- `GET /api/customers` → customer directory (admin).
+- `GET /api/settings` → public store settings; `PUT /api/settings` and `POST /api/settings/reset` are admin-only.
+- Errors use `{ error: string }`. Unknown `/api/*` → JSON 404. Protected routes return `401` without a valid token, `403` for non-admin/other-customer access, `503` when Supabase Auth is not configured (fail closed).
 
 Product JSON: `{ id, name, description, category, imageUrl, costPrice, salePrice, quantity, createdAt, updatedAt }`. Validation: name 2–100, description 10–2000, category 2–50, costs 0–1,000,000 rounded to cents, quantity integer 0–1,000,000, imageUrl optional (`http(s)://…`, local `/images/...` without `..`, or `data:image/(png|jpeg|webp|gif);base64,...`; trimmed length ≤ 2,500,000 chars).
 
@@ -99,7 +102,7 @@ Dashboard JSON: `{ stats:{totalRevenue,totalProfit,totalOrders,pendingOrders,tot
 - Free shipping when subtotal ≥ `$75.00` (7500 cents), otherwise `$6.99` (699 cents); totals rounded to cents. Client displays matches server calculations.
 - `card`, `upi`, `netbanking` → `paymentStatus: 'paid'`; `cod` → `'pending'` (simulated).
 - Order creation runs in `BEGIN IMMEDIATE`: validates products/stock, merges duplicate productIds (validated payload), snapshots name/image/unit price/cost, decrements stock, inserts `placed` event; any failure rolls back stock and order writes.
-- Public seller dashboard (2027-01-01): `/dashboard` has no login gate; dashboard reads (dashboard/orders/customers) and dashboard writes (products, order status, settings save/reset) are public in both SQLite and Postgres APIs. `POST /api/orders` and storefront checkout/cart still require sign-in when Supabase auth is configured. `ADMIN_EMAILS` no longer restricts dashboard access.
+- Admin-protected dashboard (2027-01-01, supersedes the earlier public-dashboard change): `/dashboard` requires sign-in and the admin APIs (`/api/dashboard`, `/api/customers`, `GET /api/orders`, product POST/PUT/DELETE, `PATCH /api/orders/:id/status`, `PUT /api/settings`, `POST /api/settings/reset`) require a verified Supabase admin in both SQLite and Postgres APIs. Admin grants come from trusted `app_metadata.role`/`app_metadata.roles` or confirmed emails in `ADMIN_EMAILS` (empty list grants no one). Customers may only read their own orders. Public storefront reads (`GET /api/products*`, `GET /api/settings`, health/config) stay open. `POST /api/orders` and storefront checkout/cart still require sign-in when Supabase auth is configured. Protected endpoints return `503` when auth is not configured.
 - Status transitions (`server/constants.js`): `placed → [processing, cancelled]`, `processing → [shipped, cancelled]`, `shipped → [out_for_delivery]`, `out_for_delivery → [delivered]`, `delivered → []`, `cancelled → []`. Each accepted change appends an event.
 - Cancelling a `paid` order sets `paymentStatus` to `refunded`; other statuses keep their payment status. **Stock is not restored on cancellation** (UI copy states this in the cancel confirmation).
 - Seed orders: 5 orders for `maya.chen@example.com` (delivered), `daniel.okafor@example.com` (shipped), `priya.sharma@example.com` (processing, COD), `lucas.meyer@example.com` (placed), `aisha.khan@example.com` (cancelled, refunded). Timestamps are relative to first seed time.
@@ -129,11 +132,11 @@ Dashboard JSON: `{ stats:{totalRevenue,totalProfit,totalOrders,pendingOrders,tot
 - GitHub branch `main` deploys to Vercel. Vercel function entry: `api/index.js` → `server/app-pg.js` (`createPgApp(pool, { supabase })`), Postgres via `pg`, auth verification via Supabase `getUser(token)`.
 - `vercel.json` rewrites `/api/(.*)` → `/api/index.js`, SPA fallback for non-API routes, and `functions["api/index.js"].includeFiles = "supabase/schema.sql"` so the SQL schema is bundled with the function.
 - **2026-12-31 incident:** deployed site loaded but had no products and no dashboard because `api/index.js` and `server/app-pg.js` were untracked locally and never pushed to `main`; `vercel.json` pointed at a function that did not exist in the repo. Both are now committed. `.env.example` / `README.md` document required Vercel env vars.
-- Vercel env vars required: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, optional `ADMIN_EMAILS`.
-- `DATABASE_URL` on Vercel must be the Supabase **Session pooler** or **Transaction pooler** string (`aws-0-<region>.pooler.supabase.com`), not direct `db.<ref>.supabase.co` (IPv6-only; Vercel functions cannot reach it). Local `.env` still uses the direct host and works from this machine.
+- Vercel env vars required: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`; `ADMIN_EMAILS` is required (or an admin user with `app_metadata.role = "admin"`) to use the dashboard/admin APIs. `DATABASE_URL` must use the pooler host and a percent-encoded database password (raw `@`/`/` break URL parsing); Session pooler uses port `5432`, Transaction pooler `6543`.
+- `DATABASE_URL` on Vercel must be the Supabase **Session pooler** or **Transaction pooler** string (`aws-0-<region>.pooler.supabase.com`), not direct `db.<ref>.supabase.co` (IPv6-only; Vercel functions cannot reach it). Local `.env` now uses the Session pooler host on port `5432` with the password percent-encoded and connects from this machine (`SELECT 1` succeeded).
 - `/api/health` on the pg app is exempt from the schema/seed bootstrap middleware and returns `200 {status:'ok',auth,database:'postgres'}` or `503 {status:'error',database:'error',code,message,hint?}` with a pooler hint for direct `*.supabase.co` hosts.
 - Verified locally through the actual `api/index.js` handler against the Supabase DB: `/api/health` 200, `/api/products` 200 (7 seeded products), `/api/dashboard` 401 without a bearer token. Failure path verified with fake direct host → 503 + hint. `npm test` 66 pass, `npm run build` exit 0.
-- `server/app-pg.js` has no automated tests (covered only by the manual handler checks above); `npm test` covers the SQLite app.
+- `server/test/security-pg.test.js` covers Postgres route authorization wiring with a fake `pg` pool (unauthenticated/non-admin rejection, fail-closed, owner-only order detail, storefront public); full Postgres integration still relies on the manual handler/database checks above.
 
 ## Agent rules for this repo
 

@@ -1,10 +1,14 @@
 import { ArrowRight, LockKeyhole } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { isSupabaseConfigured } from '../lib/supabase.js';
 
 export default function LoginGate({
   eyebrow = 'One quick step',
   title = 'Sign in to continue.',
   description = 'Tell us your name and email to keep going. No password needed — this demo keeps your profile in this browser.',
+  note = isSupabaseConfigured
+    ? 'Use the email and password for your account.'
+    : 'No password. No verification. Just your name and email.',
 }) {
   const { openLogin } = useAuth();
 
@@ -29,9 +33,7 @@ export default function LoginGate({
           Sign in to continue
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
-        <p className="mt-4 text-xs font-medium text-forest-600">
-          No password. No verification. Just your name and email.
-        </p>
+        <p className="mt-4 text-xs font-medium text-forest-600">{note}</p>
       </div>
     </div>
   );

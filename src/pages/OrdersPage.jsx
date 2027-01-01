@@ -6,6 +6,7 @@ import ProductImage from '../components/ProductImage.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { api } from '../lib/api.js';
 import { formatDate, formatMoney, paymentLabel } from '../lib/format.js';
+import { isSupabaseConfigured } from '../lib/supabase.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 function OrdersSkeleton() {
@@ -72,7 +73,12 @@ export default function OrdersPage() {
       <LoginGate
         eyebrow="Your orders"
         title="Sign in to see your orders."
-        description="Use the same name and email you shopped with and we’ll gather up your orders and tracking links here. No password needed."
+        description="Sign in with the same account you shopped with and we’ll gather up your orders and tracking links here."
+        note={
+          isSupabaseConfigured
+            ? 'Orders are visible only to the account that placed them.'
+            : 'No password needed for the local demo profile. Order history requires Supabase Auth on the server.'
+        }
       />
     );
   }
