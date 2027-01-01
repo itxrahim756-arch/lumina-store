@@ -9,7 +9,6 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
-import LoginGate from '../components/LoginGate.jsx';
 import CustomersTab from '../components/dashboard/CustomersTab.jsx';
 import OrderDetailModal from '../components/dashboard/OrderDetailModal.jsx';
 import OrdersTab from '../components/dashboard/OrdersTab.jsx';
@@ -73,16 +72,6 @@ export default function DashboardPage() {
   const loadedRef = useRef(false);
 
   useEffect(() => {
-    if (!user) {
-      loadedRef.current = false;
-      setData(null);
-      setStatus('loading');
-      setError('');
-      setProductModal(null);
-      setSelectedOrderId(null);
-      return undefined;
-    }
-
     let cancelled = false;
     setRefreshing(true);
     setError('');
@@ -119,7 +108,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [user, reloadKey, toast]);
+  }, [reloadKey, toast]);
 
   const refresh = () => setReloadKey((value) => value + 1);
 
@@ -130,17 +119,7 @@ export default function DashboardPage() {
     setSearchParams(next, { replace: true });
   };
 
-  if (!user) {
-    return (
-      <LoginGate
-        eyebrow="Seller dashboard"
-        title="Sign in to open the dashboard."
-        description="Use any name and email to step behind the counter. You can manage products, follow sales and move orders along — no password needed for this demo."
-      />
-    );
-  }
-
-  const firstName = user.name.split(' ')[0];
+  const firstName = user?.name?.trim().split(/\s+/)[0] || '';
   const selectedOrder = data?.orders.find((order) => order.id === selectedOrderId) ?? null;
   const pendingCount = data
     ? data.orders.filter(
@@ -156,7 +135,7 @@ export default function DashboardPage() {
             Seller dashboard
           </p>
           <h1 className="mt-2.5 font-display text-4xl font-semibold leading-[1.02] tracking-tight text-forest-950 sm:text-5xl">
-            Good to see you, {firstName}.
+            {user ? `Good to see you, ${firstName}.` : 'Welcome to the seller dashboard.'}
           </h1>
           <p className="mt-3 max-w-xl text-base leading-7 text-forest-800/65">
             A live look at {settings.storeName || 'Lumina'} — what’s selling, what’s running low,
@@ -246,8 +225,14 @@ export default function DashboardPage() {
 
         {data && (
           <p className="text-xs font-semibold text-forest-600">
-            Signed in as <span className="text-forest-900">{user.name}</span> · demo data, no real
-            sales
+            {user ? (
+              <>
+                Signed in as <span className="text-forest-900">{user.name}</span> · demo data, no
+                real sales
+              </>
+            ) : (
+              'Open demo dashboard · no sign-in required'
+            )}
           </p>
         )}
       </div>
