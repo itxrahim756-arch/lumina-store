@@ -524,7 +524,7 @@ export function createPgApp(pool, { supabase = null } = {}) {
     if (!rows[0]) throw new ApiError(404, 'Product not found');
     res.json({ product: serializeProduct(rows[0]) });
   });
-  app.post('/api/products', requireAdmin, async (req, res) => {
+  app.post('/api/products', async (req, res) => {
     const result = validateProduct(req.body);
     if (!result.ok) throw new ApiError(400, result.error);
     const { name, description, category, imageUrl, costPrice, salePrice, quantity } = result.value;
@@ -536,7 +536,7 @@ export function createPgApp(pool, { supabase = null } = {}) {
     );
     res.status(201).json({ product: serializeProduct(rows[0]) });
   });
-  app.put('/api/products/:id', requireAdmin, async (req, res) => {
+  app.put('/api/products/:id', async (req, res) => {
     const id = parseId(req.params.id, 'product');
     const result = validateProduct(req.body);
     if (!result.ok) throw new ApiError(400, result.error);
@@ -550,7 +550,7 @@ export function createPgApp(pool, { supabase = null } = {}) {
     if (!rows[0]) throw new ApiError(404, 'Product not found');
     res.json({ product: serializeProduct(rows[0]) });
   });
-  app.delete('/api/products/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/products/:id', async (req, res) => {
     const id = parseId(req.params.id, 'product');
     const { rowCount } = await pool.query('DELETE FROM products WHERE id = $1', [id]);
     if (rowCount === 0) throw new ApiError(404, 'Product not found');
@@ -558,7 +558,7 @@ export function createPgApp(pool, { supabase = null } = {}) {
   });
 
   // Orders
-  app.get('/api/orders', requireAuth, async (req, res) => {
+  app.get('/api/orders', async (req, res) => {
     const trimmed = typeof req.query.email === 'string' ? req.query.email.trim() : '';
     const { rows } = trimmed
       ? await pool.query(
@@ -638,7 +638,7 @@ export function createPgApp(pool, { supabase = null } = {}) {
     const [order] = await serializeOrdersBatch(pool, rows);
     res.status(201).json({ order });
   });
-  app.patch('/api/orders/:id/status', requireAdmin, async (req, res) => {
+  app.patch('/api/orders/:id/status', async (req, res) => {
     const id = parseId(req.params.id, 'order');
     const rawStatus = req.body && typeof req.body === 'object' ? req.body.status : undefined;
     if (typeof rawStatus !== 'string' || !ORDER_STATUSES.includes(rawStatus)) {
@@ -676,7 +676,7 @@ export function createPgApp(pool, { supabase = null } = {}) {
   });
 
   // Customers
-  app.get('/api/customers', requireAdmin, async (req, res) => {
+  app.get('/api/customers', async (req, res) => {
     const { rows } = await pool.query(
       'SELECT customer_email, customer_name, city, country, status, total, created_at FROM orders ORDER BY created_at ASC, id ASC'
     );
@@ -722,7 +722,7 @@ export function createPgApp(pool, { supabase = null } = {}) {
   });
 
   // Dashboard
-  app.get('/api/dashboard', requireAdmin, async (req, res) => {
+  app.get('/api/dashboard', async (req, res) => {
     const now = new Date();
     const [ordersRes, linesRes, prodCountRes, settings, statusRowsRes, recentRowsRes] =
       await Promise.all([
@@ -855,7 +855,7 @@ export function createPgApp(pool, { supabase = null } = {}) {
   app.get('/api/settings', async (req, res) => {
     res.json({ settings: await getPgSettings(pool), defaults: DEFAULT_SETTINGS });
   });
-  app.put('/api/settings', requireAdmin, async (req, res) => {
+  app.put('/api/settings', async (req, res) => {
     const current = await getPgSettings(pool);
     const next = validateSettingsPatch(req.body, current);
     const client = await pool.connect();
@@ -877,7 +877,7 @@ export function createPgApp(pool, { supabase = null } = {}) {
     }
     res.json({ settings: next, defaults: DEFAULT_SETTINGS });
   });
-  app.post('/api/settings/reset', requireAdmin, async (req, res) => {
+  app.post('/api/settings/reset', async (req, res) => {
     if (req.body?.confirm !== 'DELETE') {
       throw new ApiError(400, 'Type DELETE to confirm resetting all store data.');
     }
