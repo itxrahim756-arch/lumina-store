@@ -9,7 +9,10 @@ User approved full public access because Lumina is a demo project.
 - SQLite API (`server/app.js` + `routes/*`): `/api/dashboard`, `/api/customers`, `GET /api/orders`, product POST/PUT/DELETE, `PATCH /api/orders/:id/status`, settings PUT/reset are public. `POST /api/orders` still uses `requireAuth`.
 - Postgres API (`server/app-pg.js`): same public/auth split.
 - Tests added in `server/test/public-dashboard.test.js` using a rejecting Supabase stub to prove routes work without tokens and `POST /api/orders` still returns 401.
-- `npm test`: 74 pass, 0 fail. `npm run build`: exit 0.
+- `npm test`: 76 pass, 0 fail. `npm run build`: exit 0.
+- Postgres API runtime check with fake `pg` pool + rejecting Supabase stub: GET `/api/dashboard`, `/api/orders`, `/api/customers` → 200; POST `/api/orders` → 401. Regression test added in `server/test/public-dashboard-pg.test.js`.
+- Final code review: Important docs drift (README/.env.example still said ADMIN_EMAILS gates dashboard) fixed; added pg wiring test; minors deferred: dead `requireAdmin` const in app-pg, empty-store+auth-free combined test, brief generic-greeting flash before Supabase session resolves.
+- Browser verification (Playwright, production build, logged-out, temp SQLite, `DATABASE_URL='postgres://127.0.0.1:1/none'`): `/dashboard` renders generic welcome + public caption, no login dialog; Products tab shows seed product + Add product; Orders tab shows ORD; 0 page errors, 0 failed responses.
 - Note: local `.env` has a malformed `DATABASE_URL` (contains 3 `@` chars); to run `server/index.js` locally for verification, `DATABASE_URL` must be overridden/empty until fixed. Browser verification runs with `DATABASE_URL=''` + temp SQLite DB.
 
 ## Supabase "Invalid API key" incident (2027-01-01, after ADMIN_EMAILS added on Vercel)

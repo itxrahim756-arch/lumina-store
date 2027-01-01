@@ -2,7 +2,7 @@
 
 Lumina is a complete, full-stack **demo** shopping website: a warm, editorial storefront for shoppers, a seller dashboard for running the store, a persistent cart, a simulated checkout, and a visual order-tracking timeline.
 
-> **Demo only.** Sign-in collects a name and email stored in this browser's `localStorage` — there is no password, no real authentication, and no security. Checkout and payments are simulated; no card numbers are collected and no money moves.
+> **Demo only.** By default local sign-in collects a name and email stored in this browser's `localStorage`. When Supabase Auth env vars are configured (as on the Vercel deployment), storefront sign-in uses Supabase email/password auth, but the seller dashboard and its APIs are public. Checkout and payments are simulated; no card numbers are collected and no money moves.
 
 ---
 
@@ -40,11 +40,11 @@ Stop the server, delete the `data/` folder, and start again. The database is rec
 ## Try the demo flow
 
 1. **Browse** the storefront at `/` — search, filter by category, and sort the seven seeded products.
-2. **Sign in** with any name and a valid-looking email when you add something to the cart (or from the header). No password is asked for. This is a demo profile stored only in this browser.
+2. **Sign in** when you add something to the cart (or from the header) — with Supabase configured, use your email and password; without it, any name and valid-looking email work as a browser-only demo profile. Opening `/dashboard` does not require sign-in.
 3. **Add to cart** — the cart drawer lets you change quantities, remove items, see the subtotal, and watch the free-shipping progress bar.
 4. **Check out** at `/checkout` — enter a delivery address, pick a payment method (card, UPI, net banking, or cash on delivery), and place the order.
 5. **Track** the order at `/orders/:id` — a confirmation banner, progress timeline with timestamps, items, delivery address, payment summary, and tracking number. Your orders are listed at `/orders` for the email you signed in with.
-6. **Open the dashboard** at `/dashboard` — Overview (revenue, profit, orders, pending orders, average order value, units sold, low stock, top products, 7-day sales chart, recent orders), Products (add/edit/delete with image URL or upload), and Orders (filter/search, open an order, advance its status, or cancel it while it is still early).
+6. **Open the dashboard** at `/dashboard` — public, no sign-in required: Overview (revenue, profit, orders, pending orders, average order value, units sold, low stock, top products, 7-day sales chart, recent orders), Products (add/edit/delete with image URL or upload), Orders (filter/search, open an order, advance its status, or cancel it while it is still early), Customers, and Settings (save or reset demo data).
 
 ### Sample seeded orders
 
@@ -58,7 +58,7 @@ The seed data includes orders for five demo customers. To see those on the store
 | Lucas Meyer | `lucas.meyer@example.com` | Order placed | Card · Paid |
 | Aisha Khan | `aisha.khan@example.com` | Cancelled | Net banking · Refunded |
 
-The dashboard lists every order in the store regardless of which demo profile is signed in. Seeded products: Aurora Wireless Headphones ($129.99), Halo Minimal Watch ($119.00), Prism Runner Sneakers ($74.50, low stock), Morning Ritual Coffee Mug ($24.00), Studio Arc Task Lamp ($58.00, low stock), Trailhead Everyday Backpack ($84.00), and Solstice Round Sunglasses ($39.50).
+The dashboard is public and lists every order in the store. Seeded products: Aurora Wireless Headphones ($129.99), Halo Minimal Watch ($119.00), Prism Runner Sneakers ($74.50, low stock), Morning Ritual Coffee Mug ($24.00), Studio Arc Task Lamp ($58.00, low stock), Trailhead Everyday Backpack ($84.00), and Solstice Round Sunglasses ($39.50).
 
 ---
 
@@ -68,21 +68,21 @@ The dashboard lists every order in the store regardless of which demo profile is
 
 - Editorial home page with hero, spotlight panel, search, category filters, sorting, product grid with low-stock / sold-out badges, loading and error states, and empty states.
 - Product detail page with stock state, quantity stepper, add to cart, buy-it-now, and related products.
-- Login modal asking only for name and email; actions that need a profile (add to cart, checkout, dashboard) bring up the sign-in modal and finish automatically once you continue.
+- Login modal for shopper actions (add to cart, checkout) that need a profile; the seller dashboard is public and does not require sign-in. When Supabase auth is configured, storefront sign-in uses email and password.
 - Cart drawer persisted in `localStorage` (`lumina.cart.v1`), with quantities capped at current stock.
 - Checkout with contact details, delivery address, payment-method choices, an order summary, client-side validation, and server-side validation errors surfaced in the UI.
 - Orders list and order-tracking page with a responsive horizontal (desktop) / vertical (mobile) timeline, event history, cancelled-order state, and post-checkout confirmation banner.
 
 **Seller dashboard**
 
-- Login-gated (same name/email demo profile) with tabs that are deep-linkable (`?tab=products`, `?tab=orders`).
+- Public — open to everyone without signing in, with tabs that are deep-linkable (`?tab=products`, `?tab=orders`, `?tab=customers`, `?tab=settings`). All dashboard actions (product add/edit/delete, order status changes, settings save/reset) work without a login in this demo.
 - **Overview:** revenue, gross profit, orders, pending orders, average order value, units sold, product count, low-stock count, recent 7-day revenue/profit chart, low-stock alert list, top products by units sold, and the five most recent orders.
 - **Products:** searchable/category-filterable table with cost price, sale price, per-unit margin, stock badge, live storefront preview in the form, add/edit modal (image URL, local `/images/...` path, or image upload up to 1.8 MB previewed immediately), and delete confirmation. Cost price is never shown on the storefront.
 - **Orders:** status filter chips with counts, search by order code / customer / tracking number, order detail modal with full items, customer, address, payment summary and timeline, an action to advance to the next status, and a two-step cancel flow with the appropriate refund note.
 
 **Demo constraints, stated plainly**
 
-- The profile in `localStorage` is a display name and email only. Anyone can type any name and email; the dashboard is not protected by real authentication or roles.
+- The seller dashboard is intentionally public and unprotected in this demo: anyone can view store data and add/edit/delete products, change order statuses, and reset all store data from Settings. Only storefront checkout (`POST /api/orders`) still requires sign-in when Supabase auth is configured.
 - Payments are simulated statuses. Card/UPI/net banking orders are marked `paid`; cash on delivery stays `pending`. No payment gateway or card data is involved.
 - Cancelling an order while it is `placed` or `processing` marks the payment as `refunded` (if it was paid) and leaves its items out of dashboard performance metrics. **Stock is not returned automatically** when an order is cancelled — restock the product manually if needed.
 - There is no tax calculation, multi-currency support, email delivery, or real shipping integration.
@@ -166,6 +166,7 @@ All responses are JSON. Errors use `{ "error": "message" }` with status `400` (v
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Returns `{ "status": "ok" }`. |
+| `GET` | `/api/config` | Public runtime Supabase browser config `{ supabaseUrl, supabaseKey }`. |
 | `GET` | `/api/products` | List all products, ordered by id. |
 | `GET` | `/api/products/:id` | Get one product. |
 | `POST` | `/api/products` | Create a product (`201`). Requires `name` 2–100 chars, `description` 10–2000 chars, `category` 2–50 chars, `costPrice` 0–1,000,000, `salePrice` 0–1,000,000, integer `quantity` 0–1,000,000, optional `imageUrl`. |
@@ -173,9 +174,13 @@ All responses are JSON. Errors use `{ "error": "message" }` with status `400` (v
 | `DELETE` | `/api/products/:id` | Delete a product (`204`). Existing order items keep their own snapshots. |
 | `GET` | `/api/orders` | List orders newest first. Optional `?email=` filters case-insensitively by customer email. |
 | `GET` | `/api/orders/:id` | Get one order with items and events. |
-| `POST` | `/api/orders` | Place an order (`201`). Body: `customer {name, email}`, `address {line1, line2?, city, state, postalCode, country, phone}`, `paymentMethod` (`card` \| `upi` \| `netbanking` \| `cod`), `items: [{productId, quantity}]`. |
-| `PATCH` | `/api/orders/:id/status` | Move an order forward with `{ "status": "..." }`. |
-| `GET` | `/api/dashboard` | Aggregated stats, 7-day sales, low stock, recent orders, and top products. |
+| `POST` | `/api/orders` | Place an order (`201`). Requires a Supabase bearer token when Supabase auth is configured (storefront checkout sign-in). Body: `customer {name, email}`, `address {line1, line2?, city, state, postalCode, country, phone}`, `paymentMethod` (`card` \| `upi` \| `netbanking` \| `cod`), `items: [{productId, quantity}]`. |
+| `PATCH` | `/api/orders/:id/status` | Move an order forward with `{ "status": "..." }` (public). |
+| `GET` | `/api/dashboard` | Aggregated stats, 7-day sales, low stock, recent orders, and top products (public). |
+| `GET` | `/api/customers` | Customer directory and lifetime stats (public). |
+| `GET` | `/api/settings` | Store settings and defaults (public). |
+| `PUT` | `/api/settings` | Update store settings (public). |
+| `POST` | `/api/settings/reset` | Reset all store data; requires body `{ "confirm": "DELETE" }` (public, destructive). |
 
 ### Product shape
 
@@ -325,7 +330,7 @@ The repo is set up to deploy on Vercel with Supabase for Auth and Postgres in pr
 | `SUPABASE_PUBLISHABLE_KEY` | Supabase publishable (anon) key used by the API. |
 | `VITE_SUPABASE_URL` | Same project URL, baked into the browser build. |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Same publishable key, baked into the browser build. |
-| `ADMIN_EMAILS` | Optional comma-separated list of emails allowed to use the dashboard. Leave blank to allow any signed-in Supabase user. |
+| `ADMIN_EMAILS` | Legacy/unused in this demo: the dashboard and its APIs are public, so this no longer restricts dashboard access. |
 
 To check a deployment, open `https://<your-deployment>/api/health`. It should return
 `{"status":"ok","auth":"supabase","database":"postgres"}`. If it returns `503` with
